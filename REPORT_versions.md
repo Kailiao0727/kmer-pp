@@ -149,6 +149,7 @@ python3 scripts/versions.py bench full   # 效能量測
 5. ~~測試 key 與 count 放在同一個 16-byte slot 的 table layout（AoS）。~~ 已完成，見第 12 節：count kernel 從 410 ms 降到 217 ms。
 6. ~~P-BULK：Pthreads 多執行緒解析（Phase 2）。~~ 已完成，見第 13 節：host 準備 223 → 37 ms；與 AoS 合併後 wall time 574 ms。
 7. ~~CUDA 初始化與解析重疊。~~ 已完成，見第 14 節：最佳 wall time 539 ms。
+8. ~~S-BATCH／S-PIPE／P-PIPE 與 Nsight Systems 重疊驗證（Phase 3、4）。~~ 已完成，見第 15 節：最佳 wall time 468 ms（相對 V0 3.1×）。
 2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
 3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
 4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
@@ -385,3 +386,97 @@ P-BULK-12-AOS 的 574 ms 中，最大的幾塊依序是：count kernel 217、**c
 - wall time 比 total_in_prog 多約 50–65 ms，這是程式啟動（載入 CUDA 函式庫）與結束（銷毀 context）的時間，不在程式內的計時範圍。
 
 **目前最佳：P-BULK-4-H-AOS-I，539 ms**，相對 S-BULK（955 ms）1.77×，相對 V0（1459 ms）2.71×。關鍵路徑是：初始化 124 → 配置 5 → h2d 75 → count 217 → hist 34 → cleanup 20 ms。下一步的 pipeline 主要能把 h2d 藏到 count kernel 後面。
+
+## 15. 實驗 5：S-BATCH、S-PIPE、P-PIPE（Phase 3、4，2026-12-05）
+
+### 15.1 設計（`kc-gpu -b`）
+
+- **parser 執行緒**從程式一開始就解析，把 reads 依序填進一個小的 host buffer pool（每個 buffer 剛好 B 筆 reads；read 長度在開始前先從第一筆 record 讀出）。滿的 buffer 經由有上限的佇列（mutex + condition variable）交給 GPU 端。
+- **主執行緒**先等 CUDA 初始化（一律在另一個執行緒進行，與 `-I` 相同），配置 table 和每個 stream 一塊 device read buffer，然後依序取出 batch：`cudaMemcpyAsync` → count kernel，batch i 交給 stream i mod S。
+- **buffer 回收**：複製完成後由 stream callback（`cudaLaunchHostFunc`）把 buffer 還給 pool，parser 才能再寫。同一個 stream 內的順序保證 device buffer 不會在前一個 kernel 用完前被覆寫。
+- **pinned memory**：每個 host buffer 第一次被 GPU 端拿到時才 `cudaHostRegister`，所以 parser 不必等 CUDA context 就能開始。
+- 所有 batch 結束後才執行一次 histogram kernel。
+- `-S` streams 數（預設 2）、`-N` buffer 數（預設 2×S）、`-t` parser 執行緒數（P-PIPE，各自負責一段 byte range，共用同一個佇列）。
+- **S-BATCH（`-z`，對照組）**：同一套程式，但只有 1 個 stream、1 個 buffer，而且 buffer 要等該 batch 的 kernel 結束才還回去，所以解析、複製、計數完全不重疊。
+- TIMING 的欄位意義不同：`pipeline` 是從開始餵 GPU 到所有 batch 的 kernel 結束（包含所有複製與 count kernel），取代 h2d 與 count_kernel；`host_read` 是 parser 從程式開始到結束的時間，與其他階段重疊，而且包含等待 buffer 的時間。stderr 另有一行 `PIPE`，記錄 parser 等 buffer 的時間（parser_wait）和 GPU 端等 batch 的時間（feeder_wait）。
+
+### 15.2 正確性
+
+- `versions.py verify pipe`、`verify ppipe`：全部 OK（sub10240 與 oracle 完全一致；完整資料的表指紋與 V0 相同）。
+- 邊界設定，與 oracle 逐筆比對全部一致：每批 1 筆 read（10,240 個 batch）、每批 7 筆 + 3 streams + 3 buffers、只有 1 個 buffer 但不序列化、40 個 parser 執行緒、3 個 parser + AoS、多行 FASTA + 5 個 parser。
+
+### 15.3 S-BATCH vs S-PIPE：batch 大小 × streams（中位數，ms，18 個版本交錯執行）
+
+| 版本 | 16K reads | 64K | 256K | 1M |
+|---|---|---|---|---|
+| S-BATCH（不重疊） | 847.8 | 848.5 | 817.3 | 793.0 |
+| S-PIPE，1 stream | 807.1 | 746.2 | 726.8 | 734.5 |
+| S-PIPE，2 streams | 737.3 | **646.3** | 659.3 | 692.5 |
+| S-PIPE，4 streams | 654.0 | 657.8 | 668.9 | 697.9 |
+
+（數字為 wall time。參考：S-BULK 959.1，S-BULK-I 839.9。GPU 端都是 SoA。）
+
+**S-PIPE-64K-S2 的分解**：初始化 120.7、配置 3.9、pipeline 414.0（count kernel 單獨是 410）、hist 33.7、cleanup 26.0，total_in_prog 598.8 ms。
+
+### 15.4 Nsight Systems 驗證（`logs/nsys/`，分析程式 `scripts/nsys_overlap.py`）
+
+時間窗從第一次複製 reads 到最後一個 count kernel 結束：
+
+| 版本 | 時間窗 | 複製總時間 | 複製期間有 kernel 在跑 | GPU 閒置 | 兩個以上 kernel 同時執行 |
+|---|---|---|---|---|---|
+| S-BATCH-64K | 619.9 | 74.4（6.7 GB/s） | 0% | 132.5 | 0 |
+| S-PIPE-64K-S1 | 520.7 | 74.5（6.7 GB/s） | 0% | 33.0 | 0 |
+| S-PIPE-64K-S2 | **415.8** | 74.5（6.7 GB/s） | **96%** | **0.2** | 259.2 |
+
+（ms；76 次複製、76 個 kernel，kernel 忙碌時間三者都是約 413 ms。）
+
+### 15.5 分析
+
+**重疊確實發生，而且 GPU 已經沒有空檔（實測，nsys）。** S-PIPE-64K-S2 的 96% 複製時間藏在 kernel 執行期間，GPU 只閒置 0.2 ms，時間窗等於 kernel 的忙碌時間。pipeline 的速度就是 count kernel 的速度。
+
+**三種重疊各自的貢獻（實測）：**
+
+- **分批本身幾乎沒有成本**：S-BATCH-64K（848.5）只比 S-BULK-I（839.9）慢約 9 ms。
+- **解析與 GPU 重疊**（S-BATCH → S-PIPE 1 stream）：省約 100 ms。nsys 顯示 GPU 閒置從 132.5 降到 33.0 ms。
+- **複製與計算重疊**（1 → 2 streams）：再省約 100 ms，等於複製的 74.5 ms 加上剩下的 GPU 閒置。
+
+**pinned memory 沒有讓傳輸變快（實測）。** pinned 的複製速度是 6.7 GB/s，與 pageable 完全相同，證實瓶頸是 PCIe 4.0 x4 連線（第 13.6 節）。pipeline 的效益全部來自重疊。
+
+**batch 大小的取捨（實測，解釋為推論）：**
+
+- **太小（16K）**：每個 kernel 只有 16 個 blocks，填不滿 GPU，需要 4 個 streams 讓多個 kernel 同時執行才補得回來（S4 654 ms）。
+- **太大（1M）**：第一批要先解析完才能開始、最後一批無法與任何東西重疊，而且 pin 與 unpin 大 buffer 很貴（cleanup 52–60 ms）。
+- **64K、2 streams 最好**。4 個 streams 沒有更快，因為 GPU 已經沒有空檔。
+- 兩個 kernel 同時執行 259 ms，但 kernel 總忙碌時間不變（約 413 ms）：它們分享的是同一個已經飽和的 DRAM 交易速率（第 12 節）。
+
+### 15.6 P-PIPE：多個 parser 執行緒（`PIPE_B=65536 PIPE_S=2`，中位數，ms）
+
+| parsers | SoA wall | SoA pipeline | AoS wall | AoS pipeline |
+|---|---|---|---|---|
+| 1 | 645.7 | 413.6 | 471.5 | 231.3 |
+| 2 | 646.7 | 413.8 | 468.8 | 230.3 |
+| 4 | 653.2 | 414.8 | 472.4 | 231.6 |
+| 6 | 651.9 | 414.0 | **468.4** | 229.9 |
+| 12 | 651.5 | 416.9 | 473.8 | 234.9 |
+
+參考：P-BULK-4-H-AOS-I（不分批的最佳版本）541.2 ms。
+
+**多個 parser 沒有幫助（實測）。** 不論 SoA 或 AoS，1 到 12 個 parser 的差異都在量測誤差內，parser 大部分時間都在等 buffer（parser_wait 隨 parser 數增加）。原因是 pipeline 已經受 GPU 限制：
+
+- **buffer 重複使用時，單執行緒解析只要約 130 ms。** S-BATCH 的 nsys 顯示 GPU 等待解析的時間總共 132.5 ms，而一般 S-BULK 解析要約 225 ms。差別在於 pool 裡的 buffer 一直重複使用，沒有第一次寫入的 page fault（與第 13.4 節 huge pages 的發現一致）。
+- 130 ms 比 AoS 的 count kernel（217 ms）短，所以一個 parser 就跟得上 GPU。
+- AoS 的 pipeline 只比 count kernel 多約 13 ms（填滿與清空 pipeline 的時間）。
+
+### 15.7 目前結果與剩下的關鍵路徑
+
+**最佳：P-PIPE-6-AOS 468.4 ms**；只用 1 個 parser 的 S-PIPE + AoS（P-PIPE-1-AOS）471.5 ms，差異在誤差內。相對 V0（1458.6 ms）**3.1×**，相對 S-BULK（959.1 ms）2.0×。計畫中的 0.50 s 里程碑已達成。
+
+P-PIPE-1-AOS 的 total_in_prog（415.8 ms）分解：初始化 121 → 配置 5 → pipeline 231（count kernel 217 + 填滿與清空）→ hist 34 → cleanup 24。另外約 55 ms 是程式啟動與結束（wall 減 total_in_prog）。
+
+- 解析和複製都已經完全藏起來，剩下的幾乎都是**無法再重疊的 GPU 工作與 CUDA 固定成本**。
+- 再往下只能：讓 count kernel 更快（減少 DRAM 交易）、縮短初始化（例如 persistence mode，需要改系統設定，不在本專題範圍），或把 hist 與 cleanup 的成本降低。
+
+### 15.8 對研究問題的意義（建議，尚待組內決定）
+
+- **瓶頸轉移的完整路徑（實測）**：V0 受 host 限制（linked list 與 getline）→ S-BULK 受 GPU kernel 限制 → AoS 後 GPU 與 host 接近平衡 → P-BULK／init 重疊後受「初始化 + GPU」串行的限制 → pipeline 後只剩 GPU kernel 與固定成本。
+- **「多執行緒解析」與「pipeline」兩條路線的比較**：單獨使用時，P-BULK-4-H-AOS-I（541 ms）與 S-PIPE-AOS（472 ms）都有效，但 pipeline 更好，因為它同時藏住解析、複製和初始化等待。兩者合併（P-PIPE）沒有額外好處，因為 pipeline 之後 host 已經不在關鍵路徑上。

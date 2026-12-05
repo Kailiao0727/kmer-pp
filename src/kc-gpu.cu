@@ -4,7 +4,8 @@
 // them from the shared HashTable (needed once batches arrive). Only host input preparation differs,
 // plus the optional table layout below.
 //
-// Usage: kc-gpu [-s ll|pack] [-t workers] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa
+// Usage: kc-gpu [-s ll|pack] [-t workers [-g]] [-H] [-I] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa
+//        kc-gpu -b reads [-S streams] [-N buffers] [-z] [-t parsers] [-L soa|aos] k p in.fa
 //   -s ll    R-STD-LL: per-read node + sequence malloc into a linked list, then flatten (V0's structure)
 //   -s pack  S-BULK:   append reads directly into one contiguous buffer (default)
 //   -t n     P-BULK:   n Pthreads each parse one byte range of the file into a private buffer. The
@@ -22,6 +23,18 @@
 //   -L aos   one 16-byte slot {key, count, pad} per entry, so the CAS on the key and the add on the
 //            count touch the same 32-byte DRAM sector (same hash, probing and atomics otherwise)
 //   -w out   write the prepared reads, one per line, to `out` and exit before any CUDA call (testing)
+// Batched modes (count_batched below):
+//   -b n     S-PIPE: parser thread(s) fill a pool of host buffers of n reads each and pass full ones
+//            through a bounded queue; the main thread copies each batch (cudaMemcpyAsync) and launches
+//            the count kernel on it, round-robin over the streams. A buffer returns to the pool when
+//            its copy has finished (stream callback). Buffers are pinned (cudaHostRegister) the first
+//            time the GPU side sees them, so parsing starts before the CUDA context exists. The CUDA
+//            context is always created in a separate thread, as -I.
+//   -S n     number of streams and of device read buffers (default 2)
+//   -N n     number of host buffers in the pool (default 2 * streams)
+//   -t n     with -b: P-PIPE, n parser threads over byte ranges, all feeding the same queue
+//   -z       S-BATCH (serialised control): one stream, one host buffer, released only after the
+//            batch's kernel finished, so parse, copy and count never overlap
 // Input: uncompressed FASTA, single- or multi-line records, all reads the same length.
 #include <cuda.h>
 
@@ -455,6 +468,9 @@ struct Options {
 	bool huge;                 // -H: huge pages for the host read buffers
 	bool init_async;           // -I: CUDA context creation overlapped with parsing
 	const char *write_reads;   // -w: dump prepared reads and exit
+	unsigned int batch;        // -b: reads per batch (0 = not batched)
+	int streams, buffers;      // -S, -N
+	bool serialize;            // -z: S-BATCH
 };
 
 struct Segment { const char *p; size_t n; }; // host pieces of the read buffer, in order
@@ -632,12 +648,302 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	return 0;
 }
 
+// ---------------------------------------------------------------- batched pipeline (S-BATCH, S-PIPE, P-PIPE)
+
+// Length of the first record: every batch buffer holds exactly `reads * len` bytes.
+static unsigned probe_length(const char *b, size_t size)
+{
+	size_t pos = first_header(b, size, 0), n = 0;
+	if (pos >= size) return 0;
+	pos = next_line(b, size, pos);
+	while (pos < size && b[pos] != '>') {
+		size_t nxt = next_line(b, size, pos), m = nxt - pos;
+		if (m && b[pos + m - 1] == '\n') --m;
+		if (m && b[pos + m - 1] == '\r') --m;
+		n += m;
+		pos = nxt;
+	}
+	return (unsigned)n;
+}
+
+struct Batch { int id; char *p; unsigned n; };
+
+// Bounded pool of free host buffers, and the queue of full batches. Mutex + condition variables.
+struct BatchQueue {
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+	Batch *items;
+	int head, count, cap;
+	int producers;            // full queue only: parsers still running
+	double wait;              // seconds callers spent blocked in pop()
+	void init(int capacity, int nproducers)
+	{
+		pthread_mutex_init(&mu, NULL);
+		pthread_cond_init(&cv, NULL);
+		items = (Batch*)malloc(capacity * sizeof(Batch));
+		head = count = 0, cap = capacity, producers = nproducers, wait = 0;
+	}
+	void push(const Batch &b)
+	{
+		pthread_mutex_lock(&mu);
+		items[(head + count) % cap] = b; // never full: at most `cap` buffers exist
+		++count;
+		pthread_cond_signal(&cv);
+		pthread_mutex_unlock(&mu);
+	}
+	bool pop(Batch &b) // false once empty and no producer is left
+	{
+		pthread_mutex_lock(&mu);
+		if (count == 0 && producers > 0) {
+			double a = bench_now();
+			while (count == 0 && producers > 0) pthread_cond_wait(&cv, &mu);
+			wait += bench_now() - a;
+		}
+		bool ok = count > 0;
+		if (ok) b = items[head], head = (head + 1) % cap, --count;
+		pthread_mutex_unlock(&mu);
+		return ok;
+	}
+	void producer_done()
+	{
+		pthread_mutex_lock(&mu);
+		--producers;
+		pthread_cond_broadcast(&cv);
+		pthread_mutex_unlock(&mu);
+	}
+};
+
+struct Pipe {
+	BatchQueue free_bufs, full;
+	unsigned batch_reads, len;
+};
+
+// Parser-side sink: fills the current pool buffer; a full one goes to the queue.
+struct BatchSink {
+	Pipe *pp;
+	Batch cur;
+	size_t used, rec_start;
+	unsigned nrec;            // records this sink parsed (for check_length's message)
+	explicit BatchSink(Pipe *p) : pp(p), used(0), rec_start(0), nrec(0) { cur.p = NULL; }
+	void ensure()
+	{
+		if (!cur.p) {
+			if (!pp->free_bufs.pop(cur)) die("buffer pool closed");
+			cur.n = 0, used = rec_start = 0;
+		}
+	}
+	void append(const char *s, size_t m)
+	{
+		ensure();
+		if (used - rec_start + m > pp->len) {
+			fprintf(stderr, "kc-gpu: a read is longer than %u (fixed-length reads only)\n", pp->len);
+			exit(1);
+		}
+		memcpy(cur.p + used, s, m);
+		used += m;
+	}
+	void end_record()
+	{
+		ensure();
+		unsigned len = pp->len;
+		check_length(len, 1, used - rec_start); // n = 1: compare against the probed length
+		rec_start = used;
+		++nrec;
+		if (++cur.n == pp->batch_reads) flush();
+	}
+	void flush()
+	{
+		if (cur.p && cur.n) pp->full.push(cur);
+		else if (cur.p) pp->free_bufs.push(cur);
+		cur.p = NULL;
+	}
+};
+
+struct Parser { const Input *in; size_t start, end; Pipe *pp; double secs; };
+
+static void *parser_thread(void *arg)
+{
+	Parser *w = (Parser*)arg;
+	double a = bench_now();
+	BatchSink sink(w->pp);
+	parse_range(w->in->buf, w->in->size, w->start, w->end, sink);
+	sink.flush();
+	w->secs = bench_now() - a;
+	w->pp->full.producer_done();
+	return NULL;
+}
+
+struct Release { Pipe *pp; Batch b; };
+
+static void CUDART_CB release_cb(void *arg) // runs on a CUDA callback thread: no CUDA calls here
+{
+	Release *r = (Release*)arg;
+	r->pp->free_bufs.push(r->b);
+}
+
+template <class Table>
+static void launch_count(Table *t, int k, const char *d, unsigned n, unsigned len, unsigned thr, cudaStream_t st)
+{
+	kernel_count_seq_kmers<<<(n + thr - 1) / thr, thr, 0, st>>>(t, k, d, n, len);
+}
+
+static int count_batched(const char *fn, int k, unsigned int p, const Options &opt)
+{
+	const bool aos = opt.layout == L_AOS, serial = opt.serialize;
+	const int S = serial ? 1 : opt.streams, NB = serial ? 1 : opt.buffers, NP = opt.workers > 0 ? opt.workers : 1;
+	const unsigned thr = 1024, cthr = opt.count_block, capacity = 1U << p;
+	unsigned int cnt[256];
+
+	double t0 = bench_now();
+	pthread_t init_tid;
+	InitJob init_job = { cudaSuccess, 0 };
+	if (pthread_create(&init_tid, NULL, init_thread, &init_job)) die("pthread_create failed");
+	Input in = map_input(fn);
+	Pipe pp;
+	pp.len = probe_length(in.buf, in.size);
+	if (pp.len == 0) die("no records");
+	pp.batch_reads = opt.batch;
+	const size_t bbytes = (size_t)pp.batch_reads * pp.len;
+	pp.free_bufs.init(NB, 1);  // never closed: parsers block until a buffer comes back
+	pp.full.init(NB, NP);
+	Release *rel = (Release*)calloc(NB, sizeof(Release));
+	bool *pinned = (bool*)calloc(NB, sizeof(bool));
+	char **hbuf = (char**)malloc(NB * sizeof(char*));
+	for (int i = 0; i < NB; ++i) {
+		if (!(hbuf[i] = (char*)aligned_alloc(4096, (bbytes + 4095) & ~(size_t)4095))) die("out of memory");
+		Batch b = { i, hbuf[i], 0 };
+		pp.free_bufs.push(b);
+	}
+	Parser *ps = (Parser*)calloc(NP, sizeof(Parser));
+	pthread_t *ptid = (pthread_t*)malloc(NP * sizeof(pthread_t));
+	for (int i = 0; i < NP; ++i) {
+		ps[i].in = &in, ps[i].pp = &pp;
+		ps[i].start = in.size * i / NP, ps[i].end = in.size * (i + 1) / NP;
+		if (pthread_create(&ptid[i], NULL, parser_thread, &ps[i])) die("pthread_create failed");
+	}
+
+	pthread_join(init_tid, NULL);
+	CK(init_job.err);
+	double t1 = bench_now();
+	HashTable host_ht = { p, 0, 0, pp.len, NULL, NULL };
+	AosTable host_at = { p, NULL };
+	HashTable *ht_d = NULL;
+	AosTable *at_d = NULL;
+	unsigned long long int *keys_d = NULL;
+	unsigned int *values_d = NULL, *cnt_d;
+	Slot *slots_d = NULL;
+	char **reads_d = (char**)malloc(S * sizeof(char*));
+	cudaStream_t *st = (cudaStream_t*)malloc(S * sizeof(cudaStream_t));
+	for (int s = 0; s < S; ++s) {
+		CK(cudaMalloc((void **)&reads_d[s], bbytes));
+		CK(cudaStreamCreateWithFlags(&st[s], cudaStreamNonBlocking));
+	}
+	if (aos) {
+		CK(cudaMalloc((void **)&at_d, sizeof(AosTable)));
+		CK(cudaMalloc((void **)&slots_d, (size_t)capacity * sizeof(Slot)));
+		CK(cudaMemset(slots_d, 0, (size_t)capacity * sizeof(Slot)));
+		host_at.slots = slots_d;
+		CK(cudaMemcpy(at_d, &host_at, sizeof(AosTable), cudaMemcpyHostToDevice));
+	} else {
+		CK(cudaMalloc((void **)&ht_d, sizeof(HashTable)));
+		CK(cudaMalloc((void **)&keys_d, capacity * sizeof(unsigned long long int)));
+		CK(cudaMalloc((void **)&values_d, capacity * sizeof(unsigned int)));
+		CK(cudaMemset(keys_d, 0, capacity * sizeof(unsigned long long int)));
+		CK(cudaMemset(values_d, 0, capacity * sizeof(unsigned int)));
+		host_ht.keys = keys_d, host_ht.values = values_d;
+		CK(cudaMemcpy(ht_d, &host_ht, sizeof(HashTable), cudaMemcpyHostToDevice));
+	}
+	CK(cudaMalloc((void **)&cnt_d, 256 * sizeof(unsigned int)));
+	CK(cudaMemset(cnt_d, 0, 256 * sizeof(unsigned int)));
+	CK(cudaDeviceSynchronize());
+	double t2 = bench_now(), t_pin = 0;
+
+	// feed the GPU: batch i goes to stream i % S
+	size_t read_count = 0;
+	unsigned nbatches = 0;
+	Batch b;
+	while (pp.full.pop(b)) {
+		int s = nbatches++ % S;
+		if (!pinned[b.id]) {
+			double a = bench_now();
+			CK(cudaHostRegister(b.p, bbytes, cudaHostRegisterDefault));
+			t_pin += bench_now() - a;
+			pinned[b.id] = true;
+		}
+		size_t nb = (size_t)b.n * pp.len;
+		rel[b.id].pp = &pp, rel[b.id].b = b;
+		CK(cudaMemcpyAsync(reads_d[s], b.p, nb, cudaMemcpyHostToDevice, st[s]));
+		if (!serial) CK(cudaLaunchHostFunc(st[s], release_cb, &rel[b.id])); // reuse once copied
+		if (aos) launch_count(at_d, k, reads_d[s], b.n, pp.len, cthr, st[s]);
+		else     launch_count(ht_d, k, reads_d[s], b.n, pp.len, cthr, st[s]);
+		CK(cudaGetLastError());
+		if (serial) {
+			CK(cudaStreamSynchronize(st[s]));
+			release_cb(&rel[b.id]);
+		}
+		read_count += b.n;
+	}
+	CK(cudaDeviceSynchronize());
+	double t3 = bench_now(), parse_max = 0;
+	for (int i = 0; i < NP; ++i) {
+		pthread_join(ptid[i], NULL);
+		if (ps[i].secs > parse_max) parse_max = ps[i].secs;
+	}
+	if (read_count == 0) die("no records");
+	if (read_count > UINT_MAX) die("too many reads");
+
+	cudaEvent_t e1, e2;
+	float ms_hist;
+	CK(cudaEventCreate(&e1)); CK(cudaEventCreate(&e2));
+	CK(cudaEventRecord(e1));
+	if (aos) kernel_print_hist<<<(capacity + thr - 1) / thr, thr>>>(at_d, cnt_d);
+	else     kernel_print_hist<<<(capacity + thr - 1) / thr, thr>>>(ht_d, cnt_d);
+	CK(cudaEventRecord(e2));
+	CK_LAUNCH();
+	CK(cudaEventElapsedTime(&ms_hist, e1, e2));
+	double t5 = bench_now();
+	CK(cudaMemcpy(cnt, cnt_d, 256 * sizeof(unsigned int), cudaMemcpyDeviceToHost));
+	double t6 = bench_now();
+	if (aos) dump_slots(slots_d, capacity); // untimed, only with KC_DUMP
+	else     bench_dump_table(keys_d, values_d, capacity);
+
+	printf("read count: %u\t read length: %u\t avg. length: %u\n", (unsigned)read_count, pp.len, pp.len);
+	printf("COUNT: %u\n\n", 0U);
+	for (unsigned int i = 1; i < 256; ++i)
+		printf("%u\t%u\n", i, cnt[i]);
+
+	for (int s = 0; s < S; ++s) {
+		CK(cudaFree(reads_d[s]));
+		CK(cudaStreamDestroy(st[s]));
+	}
+	CK(cudaFree(cnt_d));
+	if (aos) { CK(cudaFree(at_d)); CK(cudaFree(slots_d)); }
+	else     { CK(cudaFree(ht_d)); CK(cudaFree(keys_d)); CK(cudaFree(values_d)); }
+	for (int i = 0; i < NB; ++i) {
+		if (pinned[i]) CK(cudaHostUnregister(hbuf[i]));
+		free(hbuf[i]);
+	}
+	free(hbuf); free(pinned); free(rel); free(ps); free(ptid); free(reads_d); free(st);
+	unmap_input(in);
+	double t7 = bench_now();
+	// host_read: parsers' span from t0 (overlaps everything after it); cuda_init: init thread;
+	// alloc: from the init join to the start of feeding; pipeline: feeding until all batch kernels
+	// finished (contains every copy and count kernel, and any wait for the parsers)
+	fprintf(stderr, "PIPE batch=%u streams=%d buffers=%d parsers=%d serial=%d batches=%u parse_max=%.6f "
+	        "feeder_wait=%.6f parser_wait=%.6f pin=%.6f\n", pp.batch_reads, S, NB, NP, (int)serial, nbatches,
+	        parse_max, pp.full.wait, pp.free_bufs.wait, t_pin);
+	fprintf(stderr, "TIMING host_read=%.6f cuda_init=%.6f alloc=%.6f pipeline=%.6f hist_kernel=%.6f d2h=%.6f cleanup=%.6f total_in_prog=%.6f\n",
+	        parse_max, init_job.secs, t2 - t1, t3 - t2, ms_hist / 1000.0, t6 - t5, t7 - t6, t7 - t0);
+	return 0;
+}
+
 int main(int argc, char *argv[])
 {
-	const char *usage = "usage: kc-gpu [-s ll|pack] [-t workers [-g]] [-H] [-I] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa";
-	Options opt = { S_PACK, 0, 1024, L_SOA, false, false, false, NULL };
+	const char *usage = "usage: kc-gpu [-s ll|pack] [-t workers [-g]] [-H] [-I] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa\n"
+	                    "       kc-gpu -b reads [-S streams] [-N buffers] [-z] [-t parsers] [-B threads] [-L soa|aos] k p in.fa";
+	Options opt = { S_PACK, 0, 1024, L_SOA, false, false, false, NULL, 0, 2, 0, false };
 	int c;
-	while ((c = getopt(argc, argv, "s:t:gHIB:L:w:")) >= 0) {
+	while ((c = getopt(argc, argv, "s:t:gHIB:L:w:b:S:N:z")) >= 0) {
 		if (c == 's' && strcmp(optarg, "ll") == 0) opt.structure = S_LIST;
 		else if (c == 's' && strcmp(optarg, "pack") == 0) opt.structure = S_PACK;
 		else if (c == 'L' && strcmp(optarg, "soa") == 0) opt.layout = L_SOA;
@@ -648,6 +954,10 @@ int main(int argc, char *argv[])
 		else if (c == 'I') opt.init_async = true;
 		else if (c == 'B') opt.count_block = (unsigned int)strtoul(optarg, NULL, 10);
 		else if (c == 'w') opt.write_reads = optarg;
+		else if (c == 'b') opt.batch = (unsigned int)strtoul(optarg, NULL, 10);
+		else if (c == 'S') opt.streams = (int)strtol(optarg, NULL, 10);
+		else if (c == 'N') opt.buffers = (int)strtol(optarg, NULL, 10);
+		else if (c == 'z') opt.serialize = true;
 		else die(usage);
 	}
 	if (argc - optind != 3) die(usage);
@@ -658,5 +968,14 @@ int main(int argc, char *argv[])
 	if (opt.count_block == 0 || opt.count_block > 1024 || opt.count_block % 32) die("-B must be a multiple of 32 in [32, 1024]");
 	int k = (int)strtol(argv[optind], NULL, 10);
 	unsigned int p = (unsigned int)strtol(argv[optind + 1], NULL, 10);
+	if (opt.batch) {
+		if (opt.structure != S_PACK || opt.gather || opt.huge || opt.init_async || opt.write_reads)
+			die("-b cannot be combined with -s ll, -g, -H, -I or -w");
+		if (opt.streams < 1 || opt.streams > 64) die("-S must be in [1, 64]");
+		if (opt.buffers == 0) opt.buffers = 2 * opt.streams;
+		if (opt.buffers < 1 || opt.buffers > 256) die("-N must be in [1, 256]");
+		return count_batched(argv[optind + 2], k, p, opt);
+	}
+	if (opt.streams != 2 || opt.buffers || opt.serialize) die("-S, -N and -z need -b");
 	return count_file(argv[optind + 2], k, p, opt);
 }

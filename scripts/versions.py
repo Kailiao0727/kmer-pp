@@ -13,7 +13,9 @@ SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1
       workers (S-BULK vs P-BULK with 1/2/4/6/12 Pthreads, each with and without huge pages (-H), plus
                P-BULK with a host-side gather (-g) at 6 and 12 workers),
       combo (the AoS table with the serial and the best parallel host preparation),
-      init (CUDA context creation overlapped with parsing, -I)
+      init (CUDA context creation overlapped with parsing, -I),
+      pipe (S-BATCH vs S-PIPE: batch size 16K/64K/256K/1M reads x 1/2/4 streams, S-BATCH at each batch size),
+      ppipe (P-PIPE: 1/2/4/6/12 parser threads, SoA and AoS, at the batch/stream setting given by PIPE_B/PIPE_S)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -23,7 +25,8 @@ from race import compare  # dump file vs expected key->count dict
 
 K, P, RUNS = 31, 27, 5
 BIN = f"{ROOT}/bin"
-STAGES = ["host_read", "cuda_init", "alloc", "h2d", "count_kernel", "hist_kernel", "d2h", "cleanup", "total_in_prog"]
+STAGES = ["host_read", "cuda_init", "alloc", "h2d", "count_kernel", "pipeline", "hist_kernel", "d2h", "cleanup",
+          "total_in_prog"]  # batched versions report `pipeline` instead of h2d + count_kernel
 
 
 def data(ds, ext):
@@ -62,6 +65,19 @@ def versions(set_name, ds):
                 kc_gpu("P-BULK-12-AOS-I", ds, "-t", "12", "-L", "aos", "-I"),
                 kc_gpu("P-BULK-6-H-AOS-I", ds, "-t", "6", "-H", "-L", "aos", "-I"),
                 kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I")]
+    if set_name == "pipe":
+        vs = [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-I", ds, "-s", "pack", "-I")]
+        for b, tag in ((16384, "16K"), (65536, "64K"), (262144, "256K"), (1048576, "1M")):
+            vs.append(kc_gpu(f"S-BATCH-{tag}", ds, "-b", str(b), "-z"))
+            vs += [kc_gpu(f"S-PIPE-{tag}-S{n}", ds, "-b", str(b), "-S", str(n)) for n in (1, 2, 4)]
+        return vs
+    if set_name == "ppipe":
+        b, n = os.environ.get("PIPE_B", "65536"), os.environ.get("PIPE_S", "2")
+        vs = [kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I")]
+        for lay in ("soa", "aos"):
+            sfx = "-AOS" if lay == "aos" else ""
+            vs += [kc_gpu(f"P-PIPE-{t}{sfx}", ds, "-b", b, "-S", n, "-t", str(t), "-L", lay) for t in (1, 2, 4, 6, 12)]
+        return vs
     sys.exit(f"unknown set {set_name}")
 
 
@@ -174,12 +190,13 @@ def bench(set_name, datasets):
                 print(f"{ds:>8} {name:<13} run{run} {wall:8.4f}s rc={rc} match={match}", flush=True)
                 if run and rc == 0 and match:
                     t = dict(kv.split("=") for kv in timing.split())
-                    rows.setdefault(name, []).append([wall] + [float(t[s]) for s in STAGES])
+                    rows.setdefault(name, []).append([wall] + [float(t.get(s, "nan")) for s in STAGES])
         print(f"\n{ds}: medians in ms over {RUNS} runs (valid runs only)")
-        print(f"{'version':<13} {'n':>2} {'wall':>8} " + " ".join(f"{s:>13}" for s in STAGES))
+        print(f"{'version':<20} {'n':>2} {'wall':>7} " + " ".join(f"{s[:12]:>12}" for s in STAGES))
         for name, rs in rows.items():
             med = [st.median(col) * 1000 for col in zip(*rs)]
-            print(f"{name:<13} {len(rs):>2} {med[0]:8.1f} " + " ".join(f"{v:13.1f}" for v in med[1:]))
+            print(f"{name:<20} {len(rs):>2} {med[0]:7.1f} " + " ".join(f"{v:12.1f}" if v == v else f"{'-':>12}"
+                                                                     for v in med[1:]))
 
 
 if __name__ == "__main__":

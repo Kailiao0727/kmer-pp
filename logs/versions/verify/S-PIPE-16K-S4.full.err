@@ -1,0 +1,3 @@
+DUMP occupied=73601803 capacity=134217728
+PIPE batch=16384 streams=4 buffers=8 parsers=1 serial=0 batches=303 parse_max=0.538849 feeder_wait=0.406686 parser_wait=0.410694 pin=0.001867
+TIMING host_read=0.538849 cuda_init=0.120958 alloc=0.003850 pipeline=0.427792 hist_kernel=0.033669 d2h=0.000019 cleanup=8.470630 total_in_prog=9.057065

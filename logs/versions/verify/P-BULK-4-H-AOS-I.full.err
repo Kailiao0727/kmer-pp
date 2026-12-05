@@ -1,4 +1,4 @@
-PARSE workers=4 parse=0.047754 gather=0.000001
-INIT thread=0.133665 wait=0.085917
+PARSE workers=4 parse=0.048742 gather=0.000001
+INIT thread=0.131983 wait=0.083237
 DUMP occupied=73601803 capacity=134217728
-TIMING host_read=0.047859 cuda_init=0.085917 alloc=0.004946 h2d=0.074681 count_kernel=0.219853 hist_kernel=0.033845 d2h=0.000016 cleanup=8.697335 total_in_prog=9.164623
+TIMING host_read=0.048857 cuda_init=0.083237 alloc=0.004946 h2d=0.074603 count_kernel=0.217141 hist_kernel=0.033798 d2h=0.000020 cleanup=8.659101 total_in_prog=9.121875
