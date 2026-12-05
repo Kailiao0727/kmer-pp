@@ -8,7 +8,8 @@
                                      once (interleaved, fresh process each, sequential). DATASET is full or a
                                      subset size. Writes logs/versions/DATASET/*, appends
                                      results/versions_runs.csv, prints stage medians
-SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1024/512/256/128)
+SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1024/512/256/128),
+      layout (S-BULK with V0's split keys[]/values[] table vs one 16-byte {key, count} slot per entry)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -38,6 +39,8 @@ def versions(set_name, ds):
         return [v0(ds), kc_gpu("R-STD-LL", ds, "-s", "ll"), kc_gpu("S-BULK", ds, "-s", "pack")]
     if set_name == "blocks":
         return [kc_gpu(f"S-BULK-B{b}", ds, "-s", "pack", "-B", str(b)) for b in (1024, 512, 256, 128)]
+    if set_name == "layout":
+        return [kc_gpu("S-BULK", ds, "-s", "pack", "-L", "soa"), kc_gpu("S-BULK-AOS", ds, "-s", "pack", "-L", "aos")]
     sys.exit(f"unknown set {set_name}")
 
 

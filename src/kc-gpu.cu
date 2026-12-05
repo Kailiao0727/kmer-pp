@@ -1,12 +1,16 @@
 // Shared driver for the revised experiments. The GPU side (hash function, insert, count and
 // histogram kernels, 1024-thread blocks, table size) is patched/cuda-fast.cu (V0) unchanged,
 // except that the count kernel takes the read count and length as arguments instead of reading
-// them from the shared HashTable (needed once batches arrive). Only host input preparation differs.
+// them from the shared HashTable (needed once batches arrive). Only host input preparation differs,
+// plus the optional table layout below.
 //
-// Usage: kc-gpu [-s ll|pack] [-B threads] [-w out.txt] k p in.fa
+// Usage: kc-gpu [-s ll|pack] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa
 //   -s ll    R-STD-LL: per-read node + sequence malloc into a linked list, then flatten (V0's structure)
 //   -s pack  S-BULK:   append reads directly into one contiguous buffer (default)
 //   -B n     threads per block of the count kernel (default 1024, as V0; the histogram kernel keeps 1024)
+//   -L soa   V0's table: separate keys[] (8 B) and values[] (4 B) arrays (default)
+//   -L aos   one 16-byte slot {key, count, pad} per entry, so the CAS on the key and the add on the
+//            count touch the same 32-byte DRAM sector (same hash, probing and atomics otherwise)
 //   -w out   write the prepared reads, one per line, to `out` and exit before any CUDA call (testing)
 // Input: uncompressed FASTA, single- or multi-line records, all reads the same length.
 #include <cuda.h>
@@ -215,6 +219,40 @@ __device__ unsigned int h2b(unsigned int hash, unsigned int bits)
 	return hash * 2654435769U >> (32 - bits);
 }
 
+// -L aos: key and count share one 16-byte, 16-byte-aligned slot (never straddles a 32 B sector)
+struct __align__(16) Slot {
+	unsigned long long int key;
+	unsigned int count;
+	unsigned int pad;
+};
+
+typedef struct AosTable {
+	unsigned int bits;
+	Slot *slots;
+} AosTable;
+
+__device__ __forceinline__ unsigned int slot_value(const HashTable *ht, unsigned int i) { return ht->values[i]; }
+__device__ __forceinline__ unsigned int slot_value(const AosTable *ht, unsigned int i) { return ht->slots[i].count; }
+
+__device__ void hash_insert(AosTable *ht, unsigned long long int kmer)
+{
+	unsigned int iKey, last;
+	bool end = false;
+
+	iKey = last = h2b(hash_uint64(kmer), ht->bits);
+
+	while (true) {
+		unsigned long long int prev = atomicCAS(&(ht->slots[iKey].key), 0ULL, kmer);
+		if (prev == 0ULL || prev == kmer) {
+			atomicAdd(&(ht->slots[iKey].count), 1U);
+			return;
+		}
+		if (end) return;
+		iKey = (iKey + 1U) & ((1U << ht->bits) - 1); // open addressing
+		end = (iKey == last);
+	}
+}
+
 __device__ void hash_insert(HashTable *ht, unsigned long long int kmer)
 {
 	unsigned int iKey, last;
@@ -235,7 +273,8 @@ __device__ void hash_insert(HashTable *ht, unsigned long long int kmer)
 }
 
 // insert the k-mers of reads[0 .. n_reads) (each `len` bases) into $ht
-__global__ void kernel_count_seq_kmers(HashTable *ht, int k, const char *d_reads,
+template <class Table>
+__global__ void kernel_count_seq_kmers(Table *ht, int k, const char *d_reads,
                                        unsigned int n_reads, unsigned int len)
 {
 	unsigned int tid = blockIdx.x * blockDim.x + threadIdx.x;
@@ -257,26 +296,51 @@ __global__ void kernel_count_seq_kmers(HashTable *ht, int k, const char *d_reads
 	}
 }
 
-__global__ void kernel_print_hist(const HashTable *ht, unsigned int *cnt_d)
+template <class Table>
+__global__ void kernel_print_hist(const Table *ht, unsigned int *cnt_d)
 {
 	unsigned int tid = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int pos;
 
 	if (tid < (1U << ht->bits)) {
-		if (ht->values[tid] > 0) {
-			pos = ht->values[tid] < 256U ? ht->values[tid] : 255;
+		unsigned int v = slot_value(ht, tid);
+		if (v > 0) {
+			pos = v < 256U ? v : 255;
 			atomicAdd(&(cnt_d[pos]), 1U);
 		}
 	}
 }
 
+// -L aos counterpart of bench_dump_table: same "slot\tkey\tvalue" lines, so tools/dumpsum applies
+static void dump_slots(const Slot *slots_d, unsigned int capacity)
+{
+	const char *fn = getenv("KC_DUMP");
+	if (!fn) return;
+	Slot *slots = (Slot*)malloc((size_t)capacity * sizeof(Slot));
+	if (!slots) die("out of memory");
+	CK(cudaMemcpy(slots, slots_d, (size_t)capacity * sizeof(Slot), cudaMemcpyDeviceToHost));
+	FILE *fp = fopen(fn, "w");
+	if (!fp) { perror(fn); exit(3); }
+	unsigned int occupied = 0;
+	for (unsigned int i = 0; i < capacity; ++i)
+		if (slots[i].key != 0 || slots[i].count != 0) {
+			fprintf(fp, "%u\t%llu\t%u\n", i, slots[i].key, slots[i].count);
+			++occupied;
+		}
+	fclose(fp);
+	fprintf(stderr, "DUMP occupied=%u capacity=%u\n", occupied, capacity);
+	free(slots);
+}
+
 // ---------------------------------------------------------------- driver
 
 enum Structure { S_LIST, S_PACK };
+enum Layout { L_SOA, L_AOS };
 
 struct Options {
 	Structure structure;
 	unsigned int count_block;  // threads per block, count kernel
+	Layout layout;             // hash table layout
 	const char *write_reads;   // -w: dump prepared reads and exit
 };
 
@@ -316,31 +380,49 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 		return 0;
 	}
 
+	const bool aos = opt.layout == L_AOS;
 	HashTable host_ht = { p, 0, read_count, read_length, NULL, NULL };
+	AosTable host_at = { p, NULL };
 	printf("read count: %u\t read length: %u\t avg. length: %u\n", read_count, read_length, read_length);
 
 	t1 = bench_now();
 	CK(cudaFree(0)); // force context creation so it is timed separately
 	double ti = bench_now();
-	HashTable *ht_d;
+	HashTable *ht_d = NULL;
+	AosTable *at_d = NULL;
 	char *reads_d;
 	unsigned int *cnt_d;
-	unsigned long long int *keys_d;
-	unsigned int *values_d;
-	CK(cudaMalloc((void **)&ht_d, sizeof(HashTable)));
+	unsigned long long int *keys_d = NULL;
+	unsigned int *values_d = NULL;
+	Slot *slots_d = NULL;
 	CK(cudaMalloc((void **)&reads_d, bytes));
-	CK(cudaMalloc((void **)&keys_d, capacity * sizeof(unsigned long long int)));
-	CK(cudaMalloc((void **)&values_d, capacity * sizeof(unsigned int)));
+	if (aos) {
+		CK(cudaMalloc((void **)&at_d, sizeof(AosTable)));
+		CK(cudaMalloc((void **)&slots_d, (size_t)capacity * sizeof(Slot)));
+	} else {
+		CK(cudaMalloc((void **)&ht_d, sizeof(HashTable)));
+		CK(cudaMalloc((void **)&keys_d, capacity * sizeof(unsigned long long int)));
+		CK(cudaMalloc((void **)&values_d, capacity * sizeof(unsigned int)));
+	}
 	CK(cudaMalloc((void **)&cnt_d, 256 * sizeof(unsigned int)));
-	CK(cudaMemset(keys_d, 0, capacity * sizeof(unsigned long long int)));
-	CK(cudaMemset(values_d, 0, capacity * sizeof(unsigned int)));
+	if (aos) {
+		CK(cudaMemset(slots_d, 0, (size_t)capacity * sizeof(Slot)));
+	} else {
+		CK(cudaMemset(keys_d, 0, capacity * sizeof(unsigned long long int)));
+		CK(cudaMemset(values_d, 0, capacity * sizeof(unsigned int)));
+	}
 	CK(cudaMemset(cnt_d, 0, 256 * sizeof(unsigned int)));
 	CK(cudaDeviceSynchronize()); // memsets are async; attribute them to alloc
 	t2 = bench_now();
 
-	host_ht.keys = keys_d;
-	host_ht.values = values_d;
-	CK(cudaMemcpy(ht_d, &host_ht, sizeof(HashTable), cudaMemcpyHostToDevice));
+	if (aos) {
+		host_at.slots = slots_d;
+		CK(cudaMemcpy(at_d, &host_at, sizeof(AosTable), cudaMemcpyHostToDevice));
+	} else {
+		host_ht.keys = keys_d;
+		host_ht.values = values_d;
+		CK(cudaMemcpy(ht_d, &host_ht, sizeof(HashTable), cudaMemcpyHostToDevice));
+	}
 	CK(cudaMemcpy(reads_d, reads, bytes, cudaMemcpyHostToDevice));
 	t3 = bench_now();
 
@@ -348,20 +430,23 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	float ms_count, ms_hist;
 	CK(cudaEventCreate(&e0)); CK(cudaEventCreate(&e1)); CK(cudaEventCreate(&e2));
 	CK(cudaEventRecord(e0));
-	kernel_count_seq_kmers<<<(read_count + cthr - 1) / cthr, cthr>>>(ht_d, k, reads_d, read_count, read_length);
+	if (aos) kernel_count_seq_kmers<<<(read_count + cthr - 1) / cthr, cthr>>>(at_d, k, reads_d, read_count, read_length);
+	else     kernel_count_seq_kmers<<<(read_count + cthr - 1) / cthr, cthr>>>(ht_d, k, reads_d, read_count, read_length);
 	CK(cudaEventRecord(e1));
 	CK_LAUNCH();
-	kernel_print_hist<<<(capacity + thr - 1) / thr, thr>>>(ht_d, cnt_d);
+	if (aos) kernel_print_hist<<<(capacity + thr - 1) / thr, thr>>>(at_d, cnt_d);
+	else     kernel_print_hist<<<(capacity + thr - 1) / thr, thr>>>(ht_d, cnt_d);
 	CK(cudaEventRecord(e2));
 	CK_LAUNCH();
 	CK(cudaEventElapsedTime(&ms_count, e0, e1));
 	CK(cudaEventElapsedTime(&ms_hist, e1, e2));
 	t5 = bench_now();
 
-	CK(cudaMemcpy(&host_ht, ht_d, sizeof(HashTable), cudaMemcpyDeviceToHost));
+	if (!aos) CK(cudaMemcpy(&host_ht, ht_d, sizeof(HashTable), cudaMemcpyDeviceToHost));
 	CK(cudaMemcpy(cnt, cnt_d, 256 * sizeof(unsigned int), cudaMemcpyDeviceToHost));
 	t6 = bench_now();
-	bench_dump_table(keys_d, values_d, capacity); // untimed, only with KC_DUMP
+	if (aos) dump_slots(slots_d, capacity);          // untimed, only with KC_DUMP
+	else     bench_dump_table(keys_d, values_d, capacity);
 
 	printf("read count: %u\t read length: %u\t avg. length: %u\n", read_count, read_length, read_length);
 	printf("COUNT: %u\n\n", host_ht.count);
@@ -369,10 +454,15 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 		printf("%u\t%u\n", i, cnt[i]);
 
 	CK(cudaFree(reads_d));
-	CK(cudaFree(ht_d));
 	CK(cudaFree(cnt_d));
-	CK(cudaFree(keys_d));
-	CK(cudaFree(values_d));
+	if (aos) {
+		CK(cudaFree(at_d));
+		CK(cudaFree(slots_d));
+	} else {
+		CK(cudaFree(ht_d));
+		CK(cudaFree(keys_d));
+		CK(cudaFree(values_d));
+	}
 	if (structure == S_LIST) {
 		list.destroy();
 		free(reads);
@@ -390,12 +480,14 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 
 int main(int argc, char *argv[])
 {
-	const char *usage = "usage: kc-gpu [-s ll|pack] [-B threads] [-w out.txt] k p in.fa";
-	Options opt = { S_PACK, 1024, NULL };
+	const char *usage = "usage: kc-gpu [-s ll|pack] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa";
+	Options opt = { S_PACK, 1024, L_SOA, NULL };
 	int c;
-	while ((c = getopt(argc, argv, "s:B:w:")) >= 0) {
+	while ((c = getopt(argc, argv, "s:B:L:w:")) >= 0) {
 		if (c == 's' && strcmp(optarg, "ll") == 0) opt.structure = S_LIST;
 		else if (c == 's' && strcmp(optarg, "pack") == 0) opt.structure = S_PACK;
+		else if (c == 'L' && strcmp(optarg, "soa") == 0) opt.layout = L_SOA;
+		else if (c == 'L' && strcmp(optarg, "aos") == 0) opt.layout = L_AOS;
 		else if (c == 'B') opt.count_block = (unsigned int)strtoul(optarg, NULL, 10);
 		else if (c == 'w') opt.write_reads = optarg;
 		else die(usage);

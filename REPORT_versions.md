@@ -146,6 +146,7 @@ python3 scripts/versions.py bench full   # 效能量測
 ## 10. 下一步
 
 1. ~~在 S-BULK 上做 block size sweep（128／256／512／1024），確認 count kernel 有沒有容易取得的加速空間。~~ 已完成，見第 11 節：沒有加速空間。
+5. ~~測試 key 與 count 放在同一個 16-byte slot 的 table layout（AoS）。~~ 已完成，見第 12 節：count kernel 從 410 ms 降到 217 ms。
 2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
 3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
 4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
@@ -206,3 +207,75 @@ python3 scripts/versions.py bench full   # 效能量測
 2. **kernel 最佳化的首選應改成「減少每個 k-mer 的 DRAM 交易數」**，而不是提高 occupancy 或 latency hiding。最直接的候選是把 key 與 value 放進同一個 16-byte slot（array of structs），讓兩次 atomic 落在同一個 sector：第二次 atomic 會在 L2 命中，DRAM 交易數可能從約 4 個降到約 2 個。預期效果是推估，需要實作驗證。
 3. **transposed read layout 優先度降低**：讀取 reads 的流量大多在 L2 命中，不是 DRAM 的主要來源。
 4. **cooperative probing 的效益可能有限**：平均每個 k-mer 只多 0.15 次探測，而且相鄰 slot 本來就常在同一個 sector。它能改善的是 warp 分歧（每個 warp 平均只有 19.8 個 active threads），但在記憶體交易數成為瓶頸時，這可能不是主要因素。
+
+## 12. 實驗 2：hash table layout，SoA vs AoS（2026-12-05）
+
+第 11 節推論 count kernel 受「DRAM 隨機 sector 交易速率」限制，而 keys／values 分成兩個陣列，讓每個 k-mer 碰到兩個不同的 sector。這個實驗只改 table layout 來檢驗這個推論。
+
+### 12.1 改了什麼
+
+`kc-gpu -L aos`：每個 entry 是一個 16-byte、16-byte 對齊的 slot `{ u64 key; u32 count; u32 pad; }`，所以一個 slot 不會跨兩個 32-byte sector。hash function、linear probing、`atomicCAS`／`atomicAdd`、block size、table 大小（2^27 slots）全部不變。`-L soa`（預設）就是 V0 的兩個陣列。
+
+- 為了讓兩種 layout 共用程式碼，kernel 改成以 table 型別為 template 參數。SoA 版本的 count kernel 編出來的 SASS 與修改前的 binary **逐條指令完全相同**，所以 S-BULK 沒有被這次修改影響。
+- AoS 版本的 SASS 只差在位址計算：slot 間距 16 bytes，`atomicAdd` 落在同一個 slot 的 `+0x8`。兩者都用 26 個 registers。
+- 代價：GPU 上的 table 從 1.5 GiB 變成 2 GiB（RTX 4070 SUPER 有 12 GiB）。
+
+### 12.2 正確性
+
+`versions.py verify layout` 全部通過：sub10240 與 Python oracle 完全一致（658,356 keys），完整資料的整張表指紋與 V0 相同（`slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb`），histogram 與 kc-c1 相同。
+
+### 12.3 時間（暖機 1 輪 + 5 輪，交錯執行，中位數，ms）
+
+| 版本 | wall | host_read | cuda_init | alloc | h2d | count kernel | hist kernel | cleanup |
+|---|---|---|---|---|---|---|---|---|
+| S-BULK（SoA） | 953.1 | 224.3 | 118.5 | 3.7 | 74.5 | 409.9 | 33.6 | 39.8 |
+| S-BULK-AOS | **754.5** | 222.3 | 113.9 | 4.8 | 74.5 | **216.7** | 33.8 | 38.0 |
+
+五次 count kernel 時間：SoA 409.8–410.1 ms，AoS 216.6–216.8 ms，變異小於 0.1%。**count kernel 快 1.89 倍，整體 wall time 快 1.26 倍。**
+
+### 12.4 Nsight Compute（完整資料，與第 11 節相同的 sections 與 metrics）
+
+報告檔：`logs/ncu/full_S-BULK-AOS.{ncu-rep,details.csv,atomics.csv}`；SoA 的數字取自第 11 節的 `full_S-BULK-B1024`。
+
+| 指標 | SoA | AoS |
+|---|---|---|
+| kernel 時間（ncu） | 434.4 ms | 228.3 ms |
+| L2 atomic requests | 748.3M | 748.3M |
+| 其中 L2 miss | 682.4M（91.2%） | 352.8M（47.2%） |
+| L2 hit rate | 33.0% | 64.9% |
+| DRAM 讀／寫 sectors | 713M / 695M | 375M / 364M |
+| **每個 k-mer 的 DRAM sectors** | **4.05** | **2.13** |
+| **DRAM sector 速率** | **3.24 G/s** | **3.23 G/s** |
+| DRAM 使用率（以連續傳輸為基準） | 21.1% | 21.1% |
+| L2 atomic 單元忙碌比例 | 4.2% | 7.9% |
+| 每次 issue 的 warp 週期 | 707 | 371 |
+| 實際 occupancy | 63.4% | 63.3% |
+| stall 中 long scoreboard 的比例 | 97.3% | 97.3% |
+
+### 12.5 分析
+
+**預測完全成立（實測）。**
+
+- atomic 次數沒變（748.3M），但 L2 miss 少了一半：`atomicCAS` 把 sector 帶進 L2 後，緊接著的 `atomicAdd` 在 L2 命中。
+- 每個 k-mer 的 DRAM sectors 從 4.05 降到 2.13，與預測的「約 4 → 約 2」一致。
+- kernel 時間的比例（1.89×）與 DRAM sectors 的比例（1.91×）幾乎相同。
+
+**第 11 節的推論得到強力支持（實測數據，解釋仍屬推論）。** 兩種 layout 的 DRAM sector 速率都是每秒約 3.24G 個，DRAM 使用率也都停在 21.1%。也就是說，這張 GPU 在這種完全隨機的 32-byte 存取下，每秒只能完成固定數量的 sector 交易，kernel 時間幾乎等於「DRAM sectors 數 ÷ 3.24G/s」。occupancy 與 stall 型態都沒有變，變的只有每個 k-mer 需要的交易數。
+
+**hist kernel 沒有變慢（實測，原因未查）。** AoS 版本的 hist kernel 要讀 4 倍的位元組（每個 slot 16 bytes，而不是 4 bytes），時間卻相同（33.8 vs 33.6 ms）。可能 hist kernel 的瓶頸是約 73.6M 次對 256 個計數器的 `atomicAdd` 競爭，而不是讀取；這點沒有用 profiler 確認。
+
+### 12.6 新的 CPU／GPU 平衡
+
+| 部分 | S-BULK（SoA） | S-BULK-AOS |
+|---|---|---|
+| host 準備（host_read） | 224 ms | 222 ms |
+| GPU 端（h2d + count + hist） | 518 ms | 325 ms |
+| CUDA 初始化（cuda_init） | 119 ms | 114 ms |
+
+GPU 端從 host 的 2.3 倍降到 1.5 倍。host 準備現在佔 wall time 的 29%（之前 24%），CPU 端平行化（P-BULK）與 pipeline 重疊的相對價值都提高了。另外，cuda_init 約 115 ms 與 host 解析互相獨立，可以放到另一個 thread 與解析同時進行。這是尚未測試的想法。
+
+### 12.7 對後續計畫的影響（建議，尚待組內決定）
+
+1. AoS 是 Phase 5「kernel 最佳化」的結果，提前完成。S-BULK（SoA，V0 的 GPU 端）仍是主要 baseline，AoS 列為一個獨立的 kernel 最佳化，供 ablation 使用。
+2. 建議 Phase 2–4（P-BULK、S-PIPE、P-PIPE）同時在 SoA 與 AoS 上量測，或至少以 AoS 為主。GPU 端越快，CPU 端與重疊的效果越明顯，比較符合「瓶頸轉移」的主題。
+3. 在 AoS 下，DRAM 交易數仍是限制。進一步的 kernel 最佳化方向應是再減少交易數，例如讓 key 與 count 擠進 8 bytes 或提高 L2 命中率；這些需要另外評估，目前不列入計畫。
