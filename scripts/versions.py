@@ -12,7 +12,8 @@ SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1
       layout (S-BULK with V0's split keys[]/values[] table vs one 16-byte {key, count} slot per entry),
       workers (S-BULK vs P-BULK with 1/2/4/6/12 Pthreads, each with and without huge pages (-H), plus
                P-BULK with a host-side gather (-g) at 6 and 12 workers),
-      combo (the AoS table with the serial and the best parallel host preparation)
+      combo (the AoS table with the serial and the best parallel host preparation),
+      init (CUDA context creation overlapped with parsing, -I)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -54,6 +55,13 @@ def versions(set_name, ds):
                 kc_gpu("P-BULK-6-H", ds, "-t", "6", "-H"), kc_gpu("P-BULK-12", ds, "-t", "12"),
                 kc_gpu("P-BULK-6-H-AOS", ds, "-t", "6", "-H", "-L", "aos"),
                 kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos")]
+    if set_name == "init":
+        return [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-I", ds, "-s", "pack", "-I"),
+                kc_gpu("S-BULK-AOS-I", ds, "-s", "pack", "-L", "aos", "-I"),
+                kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos"),
+                kc_gpu("P-BULK-12-AOS-I", ds, "-t", "12", "-L", "aos", "-I"),
+                kc_gpu("P-BULK-6-H-AOS-I", ds, "-t", "6", "-H", "-L", "aos", "-I"),
+                kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I")]
     sys.exit(f"unknown set {set_name}")
 
 

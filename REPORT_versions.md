@@ -148,6 +148,7 @@ python3 scripts/versions.py bench full   # 效能量測
 1. ~~在 S-BULK 上做 block size sweep（128／256／512／1024），確認 count kernel 有沒有容易取得的加速空間。~~ 已完成，見第 11 節：沒有加速空間。
 5. ~~測試 key 與 count 放在同一個 16-byte slot 的 table layout（AoS）。~~ 已完成，見第 12 節：count kernel 從 410 ms 降到 217 ms。
 6. ~~P-BULK：Pthreads 多執行緒解析（Phase 2）。~~ 已完成，見第 13 節：host 準備 223 → 37 ms；與 AoS 合併後 wall time 574 ms。
+7. ~~CUDA 初始化與解析重疊。~~ 已完成，見第 14 節：最佳 wall time 539 ms。
 2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
 3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
 4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
@@ -359,3 +360,28 @@ P-BULK-12-AOS 的 574 ms 中，最大的幾塊依序是：count kernel 217、**c
 1. P-BULK 的報告重點：擴展性曲線（13.3）、page fault 的發現，以及 Amdahl's law 讓 host 加速無法完全反映在 wall time。
 2. 下一步建議先做 cuda_init 與解析的重疊（改動小，預期省約 40–80 ms，取決於解析時間），再做 S-PIPE／P-PIPE。
 3. S-PIPE 在 S-BULK 上仍有意義：可以把 223 ms 的單執行緒解析和 75 ms 的 h2d 藏在 count kernel 後面，這正是計畫中要比較的「pipeline vs 多執行緒」兩條路線。
+
+## 14. 實驗 4：CUDA 初始化與解析重疊（2026-12-05）
+
+`kc-gpu -I`：程式一開始就開一個 Pthread 執行 `cudaFree(0)`（建立 CUDA context），主執行緒同時解析。解析完後 join 這個執行緒；TIMING 的 cuda_init 此時只記錄「解析完後還要等多久」，另外在 stderr 印出 `INIT thread=`（初始化本身花的時間）。CUDA runtime 的 primary context 由所有 host 執行緒共用，所以在另一個執行緒建立的 context 可以直接在主執行緒使用。`versions.py verify init`：全部 OK。
+
+| 版本 | host_read | cuda_init（等待） | 初始化本身 | h2d | count | cleanup | total_in_prog | wall |
+|---|---|---|---|---|---|---|---|---|
+| S-BULK | 224.5 | 118.3 | — | 74.5 | 410.0 | 40.5 | 905.3 | 954.8 |
+| S-BULK-I | 230.7 | 0.0 | 123.8 | 74.5 | 409.8 | 40.7 | 793.2 | 843.1 |
+| S-BULK-AOS-I | 228.9 | 0.0 | 121.7 | 74.4 | 216.7 | 38.8 | 598.0 | 648.0 |
+| P-BULK-12-AOS | 37.3 | 118.0 | — | 75.1 | 216.7 | 40.3 | 526.8 | 577.7 |
+| P-BULK-12-AOS-I | 44.4 | 82.9 | 127.3 | 75.1 | 216.7 | 39.9 | 498.3 | 546.4 |
+| P-BULK-6-H-AOS-I | 46.0 | 78.7 | 124.6 | 74.8 | 216.7 | 19.8 | 474.9 | 539.8 |
+| **P-BULK-4-H-AOS-I** | 47.3 | 75.8 | 123.5 | 74.7 | 216.7 | 19.7 | **474.2** | **539.0** |
+
+（中位數，ms，暖機 1 輪 + 5 輪交錯執行。）
+
+**分析（實測）：**
+
+- 單執行緒解析（約 225 ms）比初始化（約 124 ms）久，所以初始化被完全隱藏，S-BULK 省下約 112 ms。
+- 多執行緒解析只要約 45 ms，初始化變成關鍵路徑，還要再等約 76–83 ms。此時解析用 4、6 或 12 個 workers 結果都一樣，因為解析已經不在關鍵路徑上。
+- 初始化與解析同時進行時，解析慢了約 6–9 ms（224.5 → 230.7；37.3 → 44.4），應該是兩者搶 CPU 或記憶體頻寬。
+- wall time 比 total_in_prog 多約 50–65 ms，這是程式啟動（載入 CUDA 函式庫）與結束（銷毀 context）的時間，不在程式內的計時範圍。
+
+**目前最佳：P-BULK-4-H-AOS-I，539 ms**，相對 S-BULK（955 ms）1.77×，相對 V0（1459 ms）2.71×。關鍵路徑是：初始化 124 → 配置 5 → h2d 75 → count 217 → hist 34 → cleanup 20 ms。下一步的 pipeline 主要能把 h2d 藏到 count kernel 後面。

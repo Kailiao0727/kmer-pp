@@ -14,6 +14,9 @@
 //   -g       with -t: gather the private buffers into one host buffer first (in parallel, timed as
 //            host_read), then copy it with one cudaMemcpy as S-BULK does
 //   -H       ask for transparent huge pages (madvise) on the host read buffers: fewer page faults
+//   -I       create the CUDA context (cudaFree(0)) in a separate Pthread while the input is parsed;
+//            cuda_init then times only the wait for that thread after parsing, and an INIT line on
+//            stderr gives the thread's own duration
 //   -B n     threads per block of the count kernel (default 1024, as V0; the histogram kernel keeps 1024)
 //   -L soa   V0's table: separate keys[] (8 B) and values[] (4 B) arrays (default)
 //   -L aos   one 16-byte slot {key, count, pad} per entry, so the CAS on the key and the add on the
@@ -450,10 +453,22 @@ struct Options {
 	Layout layout;             // hash table layout
 	bool gather;               // -g: with -t, build one contiguous host buffer
 	bool huge;                 // -H: huge pages for the host read buffers
+	bool init_async;           // -I: CUDA context creation overlapped with parsing
 	const char *write_reads;   // -w: dump prepared reads and exit
 };
 
 struct Segment { const char *p; size_t n; }; // host pieces of the read buffer, in order
+
+struct InitJob { cudaError_t err; double secs; };
+
+static void *init_thread(void *arg)
+{
+	InitJob *j = (InitJob*)arg;
+	double a = bench_now();
+	j->err = cudaFree(0); // the runtime's primary context is shared by all host threads
+	j->secs = bench_now() - a;
+	return NULL;
+}
 
 static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 {
@@ -470,6 +485,10 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	int nsegs = 1;
 
 	double t0 = bench_now(), t1, t2, t3, t5, t6, t7;
+	pthread_t init_tid;
+	InitJob init_job = { cudaSuccess, 0 };
+	if (opt.init_async && !opt.write_reads && pthread_create(&init_tid, NULL, init_thread, &init_job))
+		die("pthread_create failed");
 	Input in = map_input(fn);
 	if (structure == S_LIST) {
 		parse_range(in.buf, in.size, 0, in.size, list);
@@ -508,8 +527,14 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	printf("read count: %u\t read length: %u\t avg. length: %u\n", read_count, read_length, read_length);
 
 	t1 = bench_now();
-	CK(cudaFree(0)); // force context creation so it is timed separately
+	if (opt.init_async) {
+		pthread_join(init_tid, NULL);
+		CK(init_job.err);
+	} else {
+		CK(cudaFree(0)); // force context creation so it is timed separately
+	}
 	double ti = bench_now();
+	if (opt.init_async) fprintf(stderr, "INIT thread=%.6f wait=%.6f\n", init_job.secs, ti - t1);
 	HashTable *ht_d = NULL;
 	AosTable *at_d = NULL;
 	char *reads_d;
@@ -609,10 +634,10 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 
 int main(int argc, char *argv[])
 {
-	const char *usage = "usage: kc-gpu [-s ll|pack] [-t workers [-g]] [-H] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa";
-	Options opt = { S_PACK, 0, 1024, L_SOA, false, false, NULL };
+	const char *usage = "usage: kc-gpu [-s ll|pack] [-t workers [-g]] [-H] [-I] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa";
+	Options opt = { S_PACK, 0, 1024, L_SOA, false, false, false, NULL };
 	int c;
-	while ((c = getopt(argc, argv, "s:t:gHB:L:w:")) >= 0) {
+	while ((c = getopt(argc, argv, "s:t:gHIB:L:w:")) >= 0) {
 		if (c == 's' && strcmp(optarg, "ll") == 0) opt.structure = S_LIST;
 		else if (c == 's' && strcmp(optarg, "pack") == 0) opt.structure = S_PACK;
 		else if (c == 'L' && strcmp(optarg, "soa") == 0) opt.layout = L_SOA;
@@ -620,6 +645,7 @@ int main(int argc, char *argv[])
 		else if (c == 't') opt.workers = (int)strtol(optarg, NULL, 10);
 		else if (c == 'g') opt.gather = true;
 		else if (c == 'H') opt.huge = true;
+		else if (c == 'I') opt.init_async = true;
 		else if (c == 'B') opt.count_block = (unsigned int)strtoul(optarg, NULL, 10);
 		else if (c == 'w') opt.write_reads = optarg;
 		else die(usage);
