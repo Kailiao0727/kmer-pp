@@ -9,7 +9,10 @@
                                      subset size. Writes logs/versions/DATASET/*, appends
                                      results/versions_runs.csv, prints stage medians
 SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1024/512/256/128),
-      layout (S-BULK with V0's split keys[]/values[] table vs one 16-byte {key, count} slot per entry)
+      layout (S-BULK with V0's split keys[]/values[] table vs one 16-byte {key, count} slot per entry),
+      workers (S-BULK vs P-BULK with 1/2/4/6/12 Pthreads, each with and without huge pages (-H), plus
+               P-BULK with a host-side gather (-g) at 6 and 12 workers),
+      combo (the AoS table with the serial and the best parallel host preparation)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -41,6 +44,16 @@ def versions(set_name, ds):
         return [kc_gpu(f"S-BULK-B{b}", ds, "-s", "pack", "-B", str(b)) for b in (1024, 512, 256, 128)]
     if set_name == "layout":
         return [kc_gpu("S-BULK", ds, "-s", "pack", "-L", "soa"), kc_gpu("S-BULK-AOS", ds, "-s", "pack", "-L", "aos")]
+    if set_name == "workers":
+        vs = [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-H", ds, "-s", "pack", "-H")]
+        for t in (1, 2, 4, 6, 12):
+            vs += [kc_gpu(f"P-BULK-{t}", ds, "-t", str(t)), kc_gpu(f"P-BULK-{t}-H", ds, "-t", str(t), "-H")]
+        return vs + [kc_gpu(f"P-BULK-{t}-G", ds, "-t", str(t), "-g") for t in (6, 12)]
+    if set_name == "combo":
+        return [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-AOS", ds, "-s", "pack", "-L", "aos"),
+                kc_gpu("P-BULK-6-H", ds, "-t", "6", "-H"), kc_gpu("P-BULK-12", ds, "-t", "12"),
+                kc_gpu("P-BULK-6-H-AOS", ds, "-t", "6", "-H", "-L", "aos"),
+                kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos")]
     sys.exit(f"unknown set {set_name}")
 
 

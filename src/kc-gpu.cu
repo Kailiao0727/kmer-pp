@@ -4,9 +4,16 @@
 // them from the shared HashTable (needed once batches arrive). Only host input preparation differs,
 // plus the optional table layout below.
 //
-// Usage: kc-gpu [-s ll|pack] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa
+// Usage: kc-gpu [-s ll|pack] [-t workers] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa
 //   -s ll    R-STD-LL: per-read node + sequence malloc into a linked list, then flatten (V0's structure)
 //   -s pack  S-BULK:   append reads directly into one contiguous buffer (default)
+//   -t n     P-BULK:   n Pthreads each parse one byte range of the file into a private buffer. The
+//            buffers are copied to their offsets of the (contiguous) device buffer, one cudaMemcpy
+//            each, so the host never builds one big buffer. Needs -s pack. A PARSE line on stderr
+//            splits host_read into parse and gather.
+//   -g       with -t: gather the private buffers into one host buffer first (in parallel, timed as
+//            host_read), then copy it with one cudaMemcpy as S-BULK does
+//   -H       ask for transparent huge pages (madvise) on the host read buffers: fewer page faults
 //   -B n     threads per block of the count kernel (default 1024, as V0; the histogram kernel keeps 1024)
 //   -L soa   V0's table: separate keys[] (8 B) and values[] (4 B) arrays (default)
 //   -L aos   one 16-byte slot {key, count, pad} per entry, so the CAS on the key and the add on the
@@ -23,6 +30,8 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <pthread.h>
+#include <limits.h>
 #include "../patched/bench.h"
 
 static void die(const char *msg) { fprintf(stderr, "kc-gpu: %s\n", msg); exit(1); }
@@ -92,6 +101,15 @@ static inline void check_length(unsigned &len, unsigned n, size_t got)
 	}
 }
 
+// -H: back [p, p + n) with 2 MiB pages where possible (THP is in madvise mode on the test machine)
+static bool g_huge = false;
+static void want_huge(void *p, size_t n)
+{
+	if (!g_huge) return;
+	uintptr_t a = ((uintptr_t)p + 4095) & ~(uintptr_t)4095, e = ((uintptr_t)p + n) & ~(uintptr_t)4095;
+	if (e > a) madvise((void*)a, e - a, MADV_HUGEPAGE);
+}
+
 // S-BULK: bases go straight into one growable contiguous buffer.
 struct PackSink {
 	char *buf;
@@ -100,18 +118,106 @@ struct PackSink {
 	explicit PackSink(size_t initial) : cap(initial), used(0), rec_start(0), n(0), len(0)
 	{
 		if (!(buf = (char*)malloc(cap))) die("out of memory");
+		want_huge(buf, cap);
 	}
 	void append(const char *s, size_t m)
 	{
 		if (used + m > cap) {
 			while (used + m > cap) cap *= 2;
 			if (!(buf = (char*)realloc(buf, cap))) die("out of memory");
+			want_huge(buf, cap);
 		}
 		memcpy(buf + used, s, m);
 		used += m;
 	}
 	void end_record() { check_length(len, n, used - rec_start); rec_start = used; ++n; }
 };
+
+// P-BULK: one worker per byte range [start, end) of the file parses into a private PackSink. With -g,
+// phase 2 (once every worker's size is known) copies each one to its offset in a shared host buffer.
+// Ranges are in file order and own whole records, so the concatenated parts are byte-identical to
+// S-BULK's buffer.
+struct Worker {
+	const Input *in;
+	size_t start, end;
+	PackSink *sink;
+	char *dst;
+};
+
+static void *parse_worker(void *arg)
+{
+	Worker *w = (Worker*)arg;
+	w->sink = new PackSink(w->end - w->start + (1 << 20)); // + slack: the last record may cross `end`
+	parse_range(w->in->buf, w->in->size, w->start, w->end, *w->sink);
+	return NULL;
+}
+
+static void *gather_worker(void *arg)
+{
+	Worker *w = (Worker*)arg;
+	memcpy(w->dst, w->sink->buf, w->sink->used);
+	return NULL;
+}
+
+static void run_workers(Worker *ws, int n, void *(*fn)(void *))
+{
+	pthread_t *tid = (pthread_t*)malloc(n * sizeof(pthread_t));
+	for (int i = 0; i < n; ++i)
+		if (pthread_create(&tid[i], NULL, fn, &ws[i])) die("pthread_create failed");
+	for (int i = 0; i < n; ++i) pthread_join(tid[i], NULL);
+	free(tid);
+}
+
+// Returns the gathered host buffer (gather) or NULL; ws[] (n entries) must be freed with free_workers.
+static char *parse_parallel(const Input &in, Worker *ws, int n, bool gather, unsigned &read_count,
+                            unsigned &read_length)
+{
+	double t0 = bench_now();
+	for (int i = 0; i < n; ++i) {
+		ws[i].in = &in;
+		ws[i].start = in.size * i / n;
+		ws[i].end = in.size * (i + 1) / n;
+	}
+	run_workers(ws, n, parse_worker);
+	double t1 = bench_now();
+
+	size_t total = 0, reads = 0;
+	unsigned len = 0;
+	for (int i = 0; i < n; ++i) {
+		const PackSink *k = ws[i].sink;
+		if (k->n == 0) continue;
+		if (len == 0) len = k->len;
+		else if (k->len != len) {
+			fprintf(stderr, "kc-gpu: range %d has reads of length %u, expected %u (fixed-length reads only)\n", i, k->len, len);
+			exit(1);
+		}
+		total += k->used;
+		reads += k->n;
+	}
+	if (reads > UINT_MAX) die("too many reads");
+	char *buf = NULL;
+	if (gather) {
+		if (!(buf = (char*)malloc(total ? total : 1))) die("out of memory");
+		want_huge(buf, total);
+		size_t off = 0;
+		for (int i = 0; i < n; off += ws[i].sink->used, ++i) ws[i].dst = buf + off;
+		run_workers(ws, n, gather_worker);
+	}
+	double t2 = bench_now();
+
+	read_count = (unsigned)reads, read_length = len;
+	fprintf(stderr, "PARSE workers=%d parse=%.6f gather=%.6f\n", n, t1 - t0, t2 - t1);
+	return buf;
+}
+
+static void free_workers(Worker *ws, int n)
+{
+	for (int i = 0; i < n; ++i) {
+		free(ws[i].sink->buf);
+		delete ws[i].sink;
+	}
+	free(ws);
+}
 
 // R-STD-LL: V0's host structure. One node and one sequence allocation per read, flattened later.
 typedef struct __ReadSeqList {
@@ -339,10 +445,15 @@ enum Layout { L_SOA, L_AOS };
 
 struct Options {
 	Structure structure;
+	int workers;               // -t: P-BULK worker threads (0 = serial S-BULK)
 	unsigned int count_block;  // threads per block, count kernel
 	Layout layout;             // hash table layout
+	bool gather;               // -g: with -t, build one contiguous host buffer
+	bool huge;                 // -H: huge pages for the host read buffers
 	const char *write_reads;   // -w: dump prepared reads and exit
 };
+
+struct Segment { const char *p; size_t n; }; // host pieces of the read buffer, in order
 
 static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 {
@@ -354,6 +465,9 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	char *reads;
 	ListSink list;
 	PackSink *pack = NULL;
+	Worker *ws = NULL;
+	Segment *segs;
+	int nsegs = 1;
 
 	double t0 = bench_now(), t1, t2, t3, t5, t6, t7;
 	Input in = map_input(fn);
@@ -361,6 +475,10 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 		parse_range(in.buf, in.size, 0, in.size, list);
 		read_count = list.n, read_length = list.len;
 		reads = list.flatten();
+	} else if (opt.workers > 0) {
+		ws = (Worker*)calloc(opt.workers, sizeof(Worker));
+		reads = parse_parallel(in, ws, opt.workers, opt.gather, read_count, read_length);
+		if (!reads) nsegs = opt.workers;
 	} else {
 		pack = new PackSink(in.size); // the file size bounds the sequence bytes of one range
 		parse_range(in.buf, in.size, 0, in.size, *pack);
@@ -369,13 +487,17 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	}
 	if (read_count == 0) die("no records");
 	size_t bytes = (size_t)read_count * read_length;
+	segs = (Segment*)malloc(nsegs * sizeof(Segment));
+	if (reads) segs[0].p = reads, segs[0].n = bytes;           // one host buffer
+	else for (int i = 0; i < nsegs; ++i) segs[i].p = ws[i].sink->buf, segs[i].n = ws[i].sink->used;
 	if (opt.write_reads) {
 		FILE *fo = fopen(opt.write_reads, "w");
 		if (!fo) die("cannot open -w output");
-		for (size_t i = 0; i < read_count; ++i) {
-			fwrite(reads + i * read_length, 1, read_length, fo);
-			fputc('\n', fo);
-		}
+		for (int s = 0; s < nsegs; ++s)
+			for (size_t i = 0; i < segs[s].n; i += read_length) {
+				fwrite(segs[s].p + i, 1, read_length, fo);
+				fputc('\n', fo);
+			}
 		fclose(fo);
 		return 0;
 	}
@@ -423,7 +545,9 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 		host_ht.values = values_d;
 		CK(cudaMemcpy(ht_d, &host_ht, sizeof(HashTable), cudaMemcpyHostToDevice));
 	}
-	CK(cudaMemcpy(reads_d, reads, bytes, cudaMemcpyHostToDevice));
+	size_t off = 0;
+	for (int s = 0; s < nsegs; off += segs[s].n, ++s) // S-BULK and -g: a single copy
+		CK(cudaMemcpy(reads_d + off, segs[s].p, segs[s].n, cudaMemcpyHostToDevice));
 	t3 = bench_now();
 
 	cudaEvent_t e0, e1, e2;
@@ -466,11 +590,16 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 	if (structure == S_LIST) {
 		list.destroy();
 		free(reads);
+	} else if (ws) {
+		free(reads); // NULL without -g
+		free_workers(ws, opt.workers);
+		free(list.scratch);
 	} else {
 		free(pack->buf);
 		delete pack;
 		free(list.scratch);
 	}
+	free(segs);
 	unmap_input(in);
 	t7 = bench_now();
 	fprintf(stderr, "TIMING host_read=%.6f cuda_init=%.6f alloc=%.6f h2d=%.6f count_kernel=%.6f hist_kernel=%.6f d2h=%.6f cleanup=%.6f total_in_prog=%.6f\n",
@@ -480,19 +609,26 @@ static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 
 int main(int argc, char *argv[])
 {
-	const char *usage = "usage: kc-gpu [-s ll|pack] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa";
-	Options opt = { S_PACK, 1024, L_SOA, NULL };
+	const char *usage = "usage: kc-gpu [-s ll|pack] [-t workers [-g]] [-H] [-B threads] [-L soa|aos] [-w out.txt] k p in.fa";
+	Options opt = { S_PACK, 0, 1024, L_SOA, false, false, NULL };
 	int c;
-	while ((c = getopt(argc, argv, "s:B:L:w:")) >= 0) {
+	while ((c = getopt(argc, argv, "s:t:gHB:L:w:")) >= 0) {
 		if (c == 's' && strcmp(optarg, "ll") == 0) opt.structure = S_LIST;
 		else if (c == 's' && strcmp(optarg, "pack") == 0) opt.structure = S_PACK;
 		else if (c == 'L' && strcmp(optarg, "soa") == 0) opt.layout = L_SOA;
 		else if (c == 'L' && strcmp(optarg, "aos") == 0) opt.layout = L_AOS;
+		else if (c == 't') opt.workers = (int)strtol(optarg, NULL, 10);
+		else if (c == 'g') opt.gather = true;
+		else if (c == 'H') opt.huge = true;
 		else if (c == 'B') opt.count_block = (unsigned int)strtoul(optarg, NULL, 10);
 		else if (c == 'w') opt.write_reads = optarg;
 		else die(usage);
 	}
 	if (argc - optind != 3) die(usage);
+	if (opt.workers < 0 || opt.workers > 256) die("-t must be in [1, 256]");
+	if (opt.workers && opt.structure != S_PACK) die("-t needs -s pack");
+	if (opt.gather && !opt.workers) die("-g needs -t");
+	g_huge = opt.huge;
 	if (opt.count_block == 0 || opt.count_block > 1024 || opt.count_block % 32) die("-B must be a multiple of 32 in [32, 1024]");
 	int k = (int)strtol(argv[optind], NULL, 10);
 	unsigned int p = (unsigned int)strtol(argv[optind + 1], NULL, 10);

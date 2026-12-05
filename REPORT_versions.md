@@ -147,6 +147,7 @@ python3 scripts/versions.py bench full   # 效能量測
 
 1. ~~在 S-BULK 上做 block size sweep（128／256／512／1024），確認 count kernel 有沒有容易取得的加速空間。~~ 已完成，見第 11 節：沒有加速空間。
 5. ~~測試 key 與 count 放在同一個 16-byte slot 的 table layout（AoS）。~~ 已完成，見第 12 節：count kernel 從 410 ms 降到 217 ms。
+6. ~~P-BULK：Pthreads 多執行緒解析（Phase 2）。~~ 已完成，見第 13 節：host 準備 223 → 37 ms；與 AoS 合併後 wall time 574 ms。
 2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
 3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
 4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
@@ -279,3 +280,82 @@ GPU 端從 host 的 2.3 倍降到 1.5 倍。host 準備現在佔 wall time 的 2
 1. AoS 是 Phase 5「kernel 最佳化」的結果，提前完成。S-BULK（SoA，V0 的 GPU 端）仍是主要 baseline，AoS 列為一個獨立的 kernel 最佳化，供 ablation 使用。
 2. 建議 Phase 2–4（P-BULK、S-PIPE、P-PIPE）同時在 SoA 與 AoS 上量測，或至少以 AoS 為主。GPU 端越快，CPU 端與重疊的效果越明顯，比較符合「瓶頸轉移」的主題。
 3. 在 AoS 下，DRAM 交易數仍是限制。進一步的 kernel 最佳化方向應是再減少交易數，例如讓 key 與 count 擠進 8 bytes 或提高 L2 命中率；這些需要另外評估，目前不列入計畫。
+
+## 13. 實驗 3：P-BULK，多執行緒解析（Phase 2，2026-12-05）
+
+### 13.1 設計
+
+`kc-gpu -t N`：把 mmap 的檔案切成 N 段等長的 byte range，每段由一個 Pthread 呼叫原本的 `parse_range`，寫進自己的 PackSink。range 的邊界規則（第 3 節）保證每筆 record 只屬於一段，而且各段依檔案順序串起來，與 S-BULK 的 buffer 逐 byte 相同。
+
+- **預設不在 host 合併**：每段各自用一次 `cudaMemcpy` 複製到 device buffer 的對應位置，所以 GPU 上仍是一塊連續的 reads，GPU 端與 S-BULK 完全相同。
+- `-g`：計畫原本的設計，先把各段平行複製進一塊 host buffer（計入 host_read），再用一次 `cudaMemcpy`。留作比較。
+- `-H`：對 host 的 read buffer 呼叫 `madvise(MADV_HUGEPAGE)`（本機 THP 設定為 `madvise`），讓核心用 2 MiB 的 page。這不是平行化，而是另一個獨立變因，S-BULK 也可以用。
+- stderr 多一行 `PARSE workers= parse= gather=`，把 host_read 拆開；TIMING 行的格式不變。
+
+### 13.2 正確性
+
+- `-w` 輸出的 reads 與 `full.txt` 逐 byte 相同：測過 1、2、3、4、5、6、7、12、64 個 workers，各種 `-g`／`-H` 組合。
+- 小型邊界測試：多行 record、CRLF、沒有結尾換行、workers 多於 records（40 個 workers、3 筆 records）。長度不一致時會正確報錯。
+- `versions.py verify workers` 與 `verify combo`：全部 OK（sub10240 與 oracle 完全一致；完整資料的表指紋與 V0 相同）。
+
+### 13.3 時間（暖機 1 輪 + 5 輪，14 個版本交錯執行，中位數，ms；GPU 端都是 SoA）
+
+| 版本 | host_read（最小–最大） | 相對 S-BULK | cleanup | wall |
+|---|---|---|---|---|
+| S-BULK | 223.3（221.5–224.3） | 1.00× | 40.4 | 950.7 |
+| P-BULK-1 | 227.1（224.1–230.0） | 0.98× | 41.2 | 957.0 |
+| P-BULK-2 | 120.5（118.2–127.6） | 1.85× | 40.3 | 848.1 |
+| P-BULK-4 | 76.0（75.7–78.0） | 2.94× | 41.1 | 807.7 |
+| P-BULK-6 | 53.4（52.2–54.4） | 4.18× | 41.3 | 782.7 |
+| **P-BULK-12** | **37.0**（35.9–46.0） | **6.04×** | 41.4 | 771.9 |
+| S-BULK-H | 106.7（106.6–111.3） | 2.09× | 21.0 | 825.9 |
+| P-BULK-1-H | 109.2 | 2.04× | 21.0 | 825.2 |
+| P-BULK-2-H | 62.0 | 3.60× | 21.0 | 778.9 |
+| P-BULK-4-H | 45.9 | 4.87× | 21.2 | 765.8 |
+| **P-BULK-6-H** | **42.2** | 5.29× | 21.3 | **761.3** |
+| P-BULK-12-H | 52.9 | 4.22× | 21.6 | 769.4 |
+| P-BULK-6-G | 106.4（parse 52.7 + gather 52.8） | 2.10× | 62.2 | 852.7 |
+| P-BULK-12-G | 89.5（parse 36.8 + gather 52.7） | 2.49× | 61.6 | 838.0 |
+
+其他欄位（cuda_init、h2d 74.4–75.2、count kernel 410、hist 33.6）在各版本間沒有差異。
+
+### 13.4 分析
+
+**有一半的單執行緒解析時間其實是 page fault（實測）。** S-BULK 的 host_read 有約 13 萬次 minor page fault，大部分來自第一次寫入新配置的 496 MB buffer。改用 huge pages 後 page fault 降到約 1.2 萬次，單執行緒 host_read 從 223 降到 107 ms，cleanup 也從 40 降到 21 ms（釋放的 page 少了）。也就是說，真正的「解析」只佔原本 host_read 的一半左右。
+
+**不用 huge pages 時，擴展性接近線性（實測）。** 2／4／6 個 workers 分別是 1.85×／2.94×／4.18×。12 個 workers（6 個實體核心 × SMT）達到 6.04×，SMT 仍有幫助。合理的解釋是工作中有大量 page fault 與記憶體延遲，第二個硬體執行緒可以填補等待的時間；這點沒有另外驗證。P-BULK-1 只比 S-BULK 慢約 4 ms，表示建立執行緒與切段的成本很小。
+
+**用 huge pages 時，6 個 workers 後就不再變快（實測，原因未查）。** 6-H 是 42 ms，12-H 反而變慢到 53 ms。可能是核心配置與清零 2 MiB page 時的競爭，或記憶體頻寬；沒有用 profiler 確認。兩種設定的最佳值很接近（12 workers 無 THP 37 ms，6 workers 有 THP 42 ms），但有 THP 時 cleanup 少約 20 ms，所以 wall time 最好的是 P-BULK-6-H（761 ms）。
+
+**在 host 合併成一塊 buffer 很昂貴（實測）。** `-g` 的 gather 階段不論 6 或 12 個 workers 都約 53 ms，cleanup 也多約 20 ms，因為新配置的 496 MB buffer 同樣要經過 page fault，而且多複製一次。直接把各段分別複製到 GPU 可以完全省掉這一步，h2d 只多不到 1 ms。所以 P-BULK 預設不合併。
+
+**Amdahl's law：host 再快，wall time 也降不多（實測）。** host_read 從 223 降到 37 ms（省 186 ms），wall time 只從 951 降到 772 ms（1.23×），因為 GPU 端（h2d 75 + count 410 + hist 34 = 518 ms）和 cuda_init（約 117 ms）都沒有變。
+
+### 13.5 與 AoS 合併（`versions.py bench combo full`）
+
+| 版本 | host_read | cuda_init | h2d | count kernel | hist | cleanup | wall |
+|---|---|---|---|---|---|---|---|
+| S-BULK | 224.9 | 119.4 | 74.4 | 409.8 | 33.7 | 40.4 | 954.6 |
+| S-BULK-AOS | 223.6 | 118.1 | 74.6 | 216.7 | 33.8 | 38.8 | 759.2 |
+| P-BULK-6-H | 42.0 | 117.3 | 74.9 | 409.7 | 33.7 | 21.6 | 760.0 |
+| P-BULK-12 | 37.2 | 118.3 | 75.3 | 409.8 | 33.7 | 41.5 | 769.8 |
+| P-BULK-6-H-AOS | 42.2 | 121.8 | 74.7 | 216.6 | 33.8 | 21.4 | 580.4 |
+| **P-BULK-12-AOS** | 37.2 | 118.0 | 75.3 | 216.6 | 33.8 | 39.5 | **574.4** |
+
+兩項改進互相獨立、效果可以相加：S-BULK 954.6 → 574.4 ms（1.66×），相對 V0（1458.6 ms）為 **2.54×**。
+
+### 13.6 瓶頸又移動了
+
+P-BULK-12-AOS 的 574 ms 中，最大的幾塊依序是：count kernel 217、**cuda_init 118**、h2d 75、cleanup 40、host_read 37、hist 34，另外約 49 ms 是程式啟動與結束（wall 與 total_in_prog 的差）。
+
+- **host 解析已經不是瓶頸**（37 ms），所以 pipeline 用來隱藏解析時間的價值變小了。
+- **cuda_init（約 118 ms）現在是第二大的單一階段**，它與解析完全獨立，可以在另一個執行緒中與解析同時進行。這是最便宜的下一步，尚未實作。
+- **pipeline（S-PIPE／P-PIPE）剩下能隱藏的主要是 h2d（75 ms）**，讓它與 count kernel 重疊。
+
+**PCIe 的限制（實測）。** `nvidia-smi` 顯示 GPU 的 PCIe 連線是 **4.0 x4**（最大 x16，但 Ryzen 5 8500G 只給 4 條 lane），理論頻寬約 7.9 GB/s。目前 pageable 的 h2d 已達 6.7 GB/s（496 MB／74.5 ms），所以換成 pinned memory 預期只能小幅加快傳輸本身，pipeline 的效益主要來自重疊。
+
+### 13.7 對後續計畫的影響（建議，尚待組內決定）
+
+1. P-BULK 的報告重點：擴展性曲線（13.3）、page fault 的發現，以及 Amdahl's law 讓 host 加速無法完全反映在 wall time。
+2. 下一步建議先做 cuda_init 與解析的重疊（改動小，預期省約 40–80 ms，取決於解析時間），再做 S-PIPE／P-PIPE。
+3. S-PIPE 在 S-BULK 上仍有意義：可以把 223 ms 的單執行緒解析和 75 ms 的 h2d 藏在 count kernel 後面，這正是計畫中要比較的「pipeline vs 多執行緒」兩條路線。

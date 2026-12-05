@@ -1,0 +1,2 @@
+PARSE workers=6 parse=0.041918 gather=0.000001
+TIMING host_read=0.041977 cuda_init=0.116891 alloc=0.003662 h2d=0.074639 count_kernel=0.409742 hist_kernel=0.033667 d2h=0.000055 cleanup=0.021284 total_in_prog=0.702146
