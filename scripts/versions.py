@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Correctness checks and benchmark for the revised versions (V0 reference + bin/kc-gpu variants).
+
+  versions.py verify             exact key->count vs an independent oracle on sub10240 (+ multi-line FASTA),
+                                 then a full-table fingerprint (tools/dumpsum) of every version vs V0 on full
+  versions.py bench DATASET ...  1 warm-up + 5 runs per version, fresh process each, run sequentially;
+                                 DATASET is full or a subset size. Writes logs/versions/DATASET/*,
+                                 appends results/versions_runs.csv, prints stage medians
+"""
+import csv, os, re, statistics as st, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, f"{ROOT}/scripts")
+from race import compare  # dump file vs expected key->count dict
+
+K, P, RUNS = 31, 27, 5
+BIN = f"{ROOT}/bin"
+STAGES = ["host_read", "cuda_init", "alloc", "h2d", "count_kernel", "hist_kernel", "d2h", "cleanup", "total_in_prog"]
+
+
+def data(ds, ext):
+    return f"{ROOT}/data/full.{ext}" if ds == "full" else f"{ROOT}/data/sub{ds}.{ext}"
+
+
+def versions(ds):
+    return [
+        ("V0",       [f"{BIN}/cuda-fast", str(K), str(P), data(ds, "txt")]),   # = R-TXT
+        ("R-STD-LL", [f"{BIN}/kc-gpu", "-s", "ll", str(K), str(P), data(ds, "fa")]),
+        ("S-BULK",   [f"{BIN}/kc-gpu", "-s", "pack", str(K), str(P), data(ds, "fa")]),
+    ]
+
+
+def c1_hist(ds):
+    path = f"{ROOT}/logs/full/kc-c1.run1.out" if ds == "full" else f"{ROOT}/logs/bench/{ds}/kc-c1.run1.out"
+    return hist(path)
+
+
+def hist(path):
+    with open(path) as f:
+        rows = [l.split() for l in f]
+    return [r for r in rows if len(r) == 2 and r[0].isdigit()][-255:]
+
+
+def run_with_dump(cmd, out_path, sink):
+    """Run cmd with KC_DUMP pointing at a pipe; sink = file object (exact dump) or None (-> dumpsum)."""
+    r, w = os.pipe()
+    if sink is None:
+        reader = subprocess.Popen([f"{BIN}/dumpsum"], stdin=r, stdout=subprocess.PIPE, text=True)
+    else:
+        reader = subprocess.Popen(["cat"], stdin=r, stdout=sink)
+    os.close(r)
+    env = dict(os.environ, KC_DUMP=f"/dev/fd/{w}")
+    with open(out_path, "w") as fo, open(out_path[:-4] + ".err", "w") as fe:
+        rc = subprocess.run(cmd, stdout=fo, stderr=fe, env=env, pass_fds=(w,)).returncode
+    os.close(w)
+    got = reader.communicate()[0]
+    return rc, (got.strip() if sink is None else None)
+
+
+def exact_oracle(txt):
+    enc, rc = {"A": 0, "C": 1, "G": 2, "T": 3}, str.maketrans("ACGT", "TGCA")
+    c = {}
+    for read in open(txt):
+        read = read.strip()
+        for i in range(len(read) - K + 1):
+            w = read[i:i + K]
+            if set(w) - set("ACGT"): continue
+            m = min(w, w.translate(rc)[::-1])
+            key = int("".join(str(enc[b]) for b in m), 4)
+            c[key] = c.get(key, 0) + 1
+    return c
+
+
+def verify():
+    d = f"{ROOT}/logs/versions/verify"
+    os.makedirs(d, exist_ok=True)
+    ok = True
+
+    # 1. exact key -> count on a small set, against an independent Python oracle
+    exp = exact_oracle(data(10240, "txt"))
+    multi = f"{d}/sub10240.multiline.fa"           # same reads, 60-column multi-line records
+    with open(data(10240, "fa")) as f, open(multi, "w") as o:
+        for h in f:
+            s = next(f).rstrip("\n")
+            o.write(h + "".join(s[i:i + 60] + "\n" for i in range(0, len(s), 60)))
+    cases = versions(10240) + [(n + "-multiline", c[:-1] + [multi]) for n, c in versions(10240) if n != "V0"]
+    for name, cmd in cases:
+        dump = f"{d}/{name}.sub10240.dump"
+        with open(dump, "w") as sink:
+            rc, _ = run_with_dump(cmd, f"{d}/{name}.sub10240.out", sink)
+        got, dup, wrong = compare(dump, exp)
+        good = rc == 0 and not wrong and not dup
+        ok &= good
+        print(f"exact  sub10240 {name:<20} rc={rc} keys={len(got)}/{len(exp)} wrong={len(wrong)} dup={dup} "
+              f"{'OK' if good else 'FAIL'}", flush=True)
+        os.remove(dump)
+
+    # 2. full dataset: whole-table fingerprint must equal V0's, histogram must equal kc-c1's
+    ref_h, ref_sum = c1_hist("full"), None
+    for name, cmd in versions("full"):
+        out = f"{d}/{name}.full.out"
+        rc, fp = run_with_dump(cmd, out, None)
+        ref_sum = ref_sum or fp
+        good = rc == 0 and fp == ref_sum and hist(out) == ref_h
+        ok &= good
+        print(f"table  full     {name:<20} rc={rc} {fp} hist==c1:{hist(out) == ref_h} {'OK' if good else 'FAIL'}",
+              flush=True)
+    print("ALL OK" if ok else "SOME CHECKS FAILED")
+    return 0 if ok else 1
+
+
+def bench(datasets):
+    csv_path = f"{ROOT}/results/versions_runs.csv"
+    new = not os.path.exists(csv_path)
+    out = open(csv_path, "a", newline="")
+    w = csv.writer(out)
+    if new:
+        w.writerow(["date", "dataset", "version", "run", "wall_s", "exit", "hist_matches_c1", "timing"])
+    date = time.strftime("%Y-%m-%d %H:%M")
+    for ds in datasets:
+        d = f"{ROOT}/logs/versions/{ds}"
+        os.makedirs(d, exist_ok=True)
+        ref = c1_hist(ds)
+        rows = {}
+        for name, cmd in versions(ds):
+            for run in range(RUNS + 1):              # run 0 = warm-up (logged, not in stats)
+                so, se = f"{d}/{name}.run{run}.out", f"{d}/{name}.run{run}.err"
+                with open(so, "w") as fo, open(se, "w") as fe:
+                    t0 = time.perf_counter()
+                    rc = subprocess.run(cmd, stdout=fo, stderr=fe).returncode
+                    wall = time.perf_counter() - t0
+                m = re.search(r"^TIMING (.*)$", open(se).read(), re.M)
+                timing = m.group(1) if m else ""
+                match = int(hist(so) == ref)
+                w.writerow([date, ds, name, run, f"{wall:.6f}", rc, match, timing]); out.flush()
+                print(f"{ds:>8} {name:<10} run{run} {wall:8.4f}s rc={rc} match={match}", flush=True)
+                if run and rc == 0 and match:
+                    t = dict(kv.split("=") for kv in timing.split())
+                    rows.setdefault(name, []).append([wall] + [float(t[s]) for s in STAGES])
+        print(f"\n{ds}: medians in ms over {RUNS} runs (valid runs only)")
+        print(f"{'version':<10} {'n':>2} {'wall':>8} " + " ".join(f"{s:>13}" for s in STAGES))
+        for name, rs in rows.items():
+            med = [st.median(col) * 1000 for col in zip(*rs)]
+            print(f"{name:<10} {len(rs):>2} {med[0]:8.1f} " + " ".join(f"{v:13.1f}" for v in med[1:]))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["verify"]:
+        sys.exit(verify())
+    elif sys.argv[1:2] == ["bench"] and len(sys.argv) > 2:
+        bench(sys.argv[2:])
+    else:
+        sys.exit(__doc__)

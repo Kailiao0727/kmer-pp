@@ -9,6 +9,8 @@ mkdir -p bin patched logs results
 for i in 1 2; do gcc -g -Wall -O2 -o bin/kc-c$i $S/kc-c$i.c -lz; done                 # upstream Makefile flags
 for i in 3 4; do gcc -g -Wall -O2 -o bin/kc-c$i $S/kc-c$i.c $S/kthread.c -lz -lpthread; done
 gcc -g -Wall -Ofast -o bin/parse-data $G/parse-data.c -lz
+$NVCC -O3 --ptxas-options=-O3 -arch=sm_89 -o bin/kc-gpu src/kc-gpu.cu    # revised versions (scripts/versions.py)
+gcc -O2 -Wall -o bin/dumpsum tools/dumpsum.c
 # patched/ = upstream + patches/*.diff (see REPORT.md); bench.h is new
 for f in fast slow dumb; do
   cp $G/cuda-$f.cu patched/ && chmod u+w patched/cuda-$f.cu && patch -s patched/cuda-$f.cu patches/cuda-$f.diff
