@@ -1,0 +1,2 @@
+orig-cuda-fast median 0.4839 min 0.4788 max 0.4851
+cuda-fast median 0.4760 min 0.4711 max 0.4806

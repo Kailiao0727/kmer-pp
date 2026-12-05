@@ -1,0 +1,5 @@
+t=1 median=1.508754717 hist=same
+t=2 median=.918424075 hist=same
+t=4 median=.677653084 hist=same
+t=6 median=.597724770 hist=same
+t=12 median=.564630814 hist=same

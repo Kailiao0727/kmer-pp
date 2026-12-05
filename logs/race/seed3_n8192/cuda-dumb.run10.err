@@ -1,0 +1,2 @@
+DUMP occupied=70 capacity=1048576
+TIMING host_read=0.001335 cuda_init=0.127955 alloc=0.000209 h2d=0.000061 count_kernel=0.000113 hist_kernel=0.000020 d2h=0.000029 cleanup=0.007399 total_in_prog=0.137258

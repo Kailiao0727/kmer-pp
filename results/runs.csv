@@ -1,0 +1,145 @@
+reads,program,run,wall_s,exit,hist_matches_c1,timing
+10240,kc-c1,0,0.036429,0,1,
+10240,kc-c1,1,0.032123,0,1,
+10240,kc-c1,2,0.030139,0,1,
+10240,kc-c1,3,0.030417,0,1,
+10240,kc-c1,4,0.030841,0,1,
+10240,kc-c1,5,0.030314,0,1,
+10240,kc-c2,0,0.031354,0,1,
+10240,kc-c2,1,0.033006,0,1,
+10240,kc-c2,2,0.038200,0,1,
+10240,kc-c2,3,0.035119,0,1,
+10240,kc-c2,4,0.033642,0,1,
+10240,kc-c2,5,0.031585,0,1,
+10240,kc-c3,0,0.038759,0,1,
+10240,kc-c3,1,0.038605,0,1,
+10240,kc-c3,2,0.037383,0,1,
+10240,kc-c3,3,0.037148,0,1,
+10240,kc-c3,4,0.037807,0,1,
+10240,kc-c3,5,0.038094,0,1,
+10240,kc-c4,0,0.021392,0,1,
+10240,kc-c4,1,0.021199,0,1,
+10240,kc-c4,2,0.019497,0,1,
+10240,kc-c4,3,0.020615,0,1,
+10240,kc-c4,4,0.021024,0,1,
+10240,kc-c4,5,0.021615,0,1,
+10240,cuda-fast,0,0.242284,0,1,host_read=0.002162 cuda_init=0.165570 alloc=0.003621 h2d=0.000072 count_kernel=0.000947 hist_kernel=0.001406 d2h=0.000029 cleanup=0.002917 total_in_prog=0.176892
+10240,cuda-fast,1,0.197778,0,1,host_read=0.001569 cuda_init=0.122187 alloc=0.003602 h2d=0.000071 count_kernel=0.000933 hist_kernel=0.001401 d2h=0.000029 cleanup=0.002923 total_in_prog=0.132882
+10240,cuda-fast,2,0.194682,0,1,host_read=0.001546 cuda_init=0.118755 alloc=0.003609 h2d=0.000071 count_kernel=0.000931 hist_kernel=0.001403 d2h=0.000028 cleanup=0.002924 total_in_prog=0.129435
+10240,cuda-fast,3,0.197690,0,1,host_read=0.002149 cuda_init=0.120932 alloc=0.003601 h2d=0.000073 count_kernel=0.000935 hist_kernel=0.001404 d2h=0.000029 cleanup=0.002921 total_in_prog=0.132213
+10240,cuda-fast,4,0.197119,0,1,host_read=0.001601 cuda_init=0.121318 alloc=0.003594 h2d=0.000080 count_kernel=0.000937 hist_kernel=0.001403 d2h=0.000029 cleanup=0.002918 total_in_prog=0.132048
+10240,cuda-fast,5,0.200145,0,1,host_read=0.002147 cuda_init=0.122698 alloc=0.003604 h2d=0.000072 count_kernel=0.000937 hist_kernel=0.001400 d2h=0.000028 cleanup=0.002916 total_in_prog=0.133970
+10240,cuda-slow,0,0.256031,0,1,host_read=0.001582 cuda_init=0.122158 alloc=0.017621 h2d=0.040670 count_kernel=0.001075 hist_kernel=0.001421 d2h=0.000034 cleanup=0.003014 total_in_prog=0.187611
+10240,cuda-slow,1,0.260046,0,1,host_read=0.002123 cuda_init=0.124632 alloc=0.018351 h2d=0.040711 count_kernel=0.001053 hist_kernel=0.001414 d2h=0.000033 cleanup=0.003025 total_in_prog=0.191376
+10240,cuda-slow,2,0.259724,0,1,host_read=0.002218 cuda_init=0.126746 alloc=0.018067 h2d=0.040609 count_kernel=0.001042 hist_kernel=0.001410 d2h=0.000033 cleanup=0.003019 total_in_prog=0.193179
+10240,cuda-slow,3,0.259547,0,1,host_read=0.002156 cuda_init=0.125016 alloc=0.018042 h2d=0.040759 count_kernel=0.001055 hist_kernel=0.001423 d2h=0.000033 cleanup=0.003018 total_in_prog=0.191538
+10240,cuda-slow,4,0.252930,0,1,host_read=0.001543 cuda_init=0.120822 alloc=0.018036 h2d=0.040555 count_kernel=0.001044 hist_kernel=0.001409 d2h=0.000033 cleanup=0.003102 total_in_prog=0.186579
+10240,cuda-slow,5,0.254378,0,1,host_read=0.001791 cuda_init=0.122197 alloc=0.018024 h2d=0.040570 count_kernel=0.001137 hist_kernel=0.001424 d2h=0.000037 cleanup=0.003027 total_in_prog=0.188248
+10240,cuda-dumb,0,0.196170,0,0,host_read=0.001523 cuda_init=0.120681 alloc=0.003613 h2d=0.000071 count_kernel=0.000746 hist_kernel=0.001402 d2h=0.000026 cleanup=0.002923 total_in_prog=0.131155
+10240,cuda-dumb,1,0.197810,0,0,host_read=0.002178 cuda_init=0.121053 alloc=0.003611 h2d=0.000071 count_kernel=0.000751 hist_kernel=0.001408 d2h=0.000028 cleanup=0.002919 total_in_prog=0.132188
+10240,cuda-dumb,2,0.198242,0,0,host_read=0.001618 cuda_init=0.122653 alloc=0.003603 h2d=0.000070 count_kernel=0.000749 hist_kernel=0.001406 d2h=0.000028 cleanup=0.002920 total_in_prog=0.133216
+10240,cuda-dumb,3,0.202775,0,0,host_read=0.002126 cuda_init=0.125936 alloc=0.003609 h2d=0.000073 count_kernel=0.000750 hist_kernel=0.001404 d2h=0.000026 cleanup=0.002918 total_in_prog=0.137011
+10240,cuda-dumb,4,0.197758,0,0,host_read=0.002257 cuda_init=0.121137 alloc=0.003601 h2d=0.000071 count_kernel=0.000739 hist_kernel=0.001403 d2h=0.000026 cleanup=0.002923 total_in_prog=0.132324
+10240,cuda-dumb,5,0.199185,0,0,host_read=0.001483 cuda_init=0.123462 alloc=0.003598 h2d=0.000077 count_kernel=0.000756 hist_kernel=0.001402 d2h=0.000029 cleanup=0.002922 total_in_prog=0.133894
+10240,parse-data,0,0.003408,0,,
+10240,parse-data,1,0.003300,0,,
+10240,parse-data,2,0.002707,0,,
+10240,parse-data,3,0.003311,0,,
+10240,parse-data,4,0.002610,0,,
+10240,parse-data,5,0.002455,0,,
+102400,kc-c1,0,0.440532,0,1,
+102400,kc-c1,1,0.466615,0,1,
+102400,kc-c1,2,0.440135,0,1,
+102400,kc-c1,3,0.439934,0,1,
+102400,kc-c1,4,0.441716,0,1,
+102400,kc-c1,5,0.440155,0,1,
+102400,kc-c2,0,0.390760,0,1,
+102400,kc-c2,1,0.382282,0,1,
+102400,kc-c2,2,0.389688,0,1,
+102400,kc-c2,3,0.380174,0,1,
+102400,kc-c2,4,0.385651,0,1,
+102400,kc-c2,5,0.384156,0,1,
+102400,kc-c3,0,0.403247,0,1,
+102400,kc-c3,1,0.395845,0,1,
+102400,kc-c3,2,0.396647,0,1,
+102400,kc-c3,3,0.402870,0,1,
+102400,kc-c3,4,0.396923,0,1,
+102400,kc-c3,5,0.401266,0,1,
+102400,kc-c4,0,0.132989,0,1,
+102400,kc-c4,1,0.136902,0,1,
+102400,kc-c4,2,0.137957,0,1,
+102400,kc-c4,3,0.134959,0,1,
+102400,kc-c4,4,0.136082,0,1,
+102400,kc-c4,5,0.135777,0,1,
+102400,cuda-fast,0,0.259714,0,1,host_read=0.015464 cuda_init=0.156709 alloc=0.003665 h2d=0.001389 count_kernel=0.008490 hist_kernel=0.002331 d2h=0.000030 cleanup=0.004585 total_in_prog=0.192902
+102400,cuda-fast,1,0.232173,0,1,host_read=0.015998 cuda_init=0.126583 alloc=0.003650 h2d=0.001391 count_kernel=0.008488 hist_kernel=0.002330 d2h=0.000044 cleanup=0.004614 total_in_prog=0.163345
+102400,cuda-fast,2,0.225563,0,1,host_read=0.015494 cuda_init=0.122991 alloc=0.003653 h2d=0.001390 count_kernel=0.008478 hist_kernel=0.002341 d2h=0.000034 cleanup=0.004547 total_in_prog=0.159170
+102400,cuda-fast,3,0.222912,0,1,host_read=0.014801 cuda_init=0.119987 alloc=0.003672 h2d=0.001391 count_kernel=0.008487 hist_kernel=0.002347 d2h=0.000035 cleanup=0.004527 total_in_prog=0.155490
+102400,cuda-fast,4,0.230045,0,1,host_read=0.014705 cuda_init=0.125935 alloc=0.003638 h2d=0.001386 count_kernel=0.008483 hist_kernel=0.002331 d2h=0.000031 cleanup=0.004519 total_in_prog=0.161270
+102400,cuda-fast,5,0.227072,0,1,host_read=0.016884 cuda_init=0.122315 alloc=0.003641 h2d=0.001386 count_kernel=0.008463 hist_kernel=0.002333 d2h=0.000031 cleanup=0.004550 total_in_prog=0.159847
+102400,cuda-slow,0,0.851717,0,1,host_read=0.015860 cuda_init=0.123719 alloc=0.208903 h2d=0.410636 count_kernel=0.008712 hist_kernel=0.002351 d2h=0.000049 cleanup=0.004315 total_in_prog=0.774582
+102400,cuda-slow,1,0.846839,0,1,host_read=0.015211 cuda_init=0.122996 alloc=0.210148 h2d=0.406115 count_kernel=0.008713 hist_kernel=0.002350 d2h=0.000049 cleanup=0.004298 total_in_prog=0.769920
+102400,cuda-slow,2,0.851610,0,1,host_read=0.018967 cuda_init=0.121379 alloc=0.211899 h2d=0.406499 count_kernel=0.008682 hist_kernel=0.002350 d2h=0.000049 cleanup=0.004321 total_in_prog=0.774186
+102400,cuda-slow,3,0.858878,0,1,host_read=0.016225 cuda_init=0.125876 alloc=0.217767 h2d=0.406161 count_kernel=0.008690 hist_kernel=0.002350 d2h=0.000048 cleanup=0.004303 total_in_prog=0.781460
+102400,cuda-slow,4,0.852341,0,1,host_read=0.018981 cuda_init=0.124727 alloc=0.210500 h2d=0.406092 count_kernel=0.008697 hist_kernel=0.002350 d2h=0.000049 cleanup=0.004308 total_in_prog=0.775745
+102400,cuda-slow,5,0.855255,0,1,host_read=0.018315 cuda_init=0.126835 alloc=0.209979 h2d=0.407883 count_kernel=0.008660 hist_kernel=0.002351 d2h=0.000052 cleanup=0.004323 total_in_prog=0.778437
+102400,cuda-dumb,0,0.229100,0,0,host_read=0.017268 cuda_init=0.124133 alloc=0.003639 h2d=0.001392 count_kernel=0.006819 hist_kernel=0.002329 d2h=0.000031 cleanup=0.004625 total_in_prog=0.160477
+102400,cuda-dumb,1,0.220533,0,0,host_read=0.015604 cuda_init=0.116955 alloc=0.003644 h2d=0.001386 count_kernel=0.006740 hist_kernel=0.002330 d2h=0.000030 cleanup=0.004593 total_in_prog=0.151522
+102400,cuda-dumb,2,0.219967,0,0,host_read=0.015685 cuda_init=0.117303 alloc=0.003639 h2d=0.001391 count_kernel=0.006771 hist_kernel=0.002331 d2h=0.000033 cleanup=0.004601 total_in_prog=0.151995
+102400,cuda-dumb,3,0.236297,0,0,host_read=0.016007 cuda_init=0.133471 alloc=0.003646 h2d=0.001390 count_kernel=0.006817 hist_kernel=0.002346 d2h=0.000039 cleanup=0.004606 total_in_prog=0.168565
+102400,cuda-dumb,4,0.222877,0,0,host_read=0.015664 cuda_init=0.119025 alloc=0.003652 h2d=0.001403 count_kernel=0.006763 hist_kernel=0.002331 d2h=0.000031 cleanup=0.004595 total_in_prog=0.153692
+102400,cuda-dumb,5,0.226602,0,0,host_read=0.016360 cuda_init=0.124406 alloc=0.003645 h2d=0.001387 count_kernel=0.006746 hist_kernel=0.002339 d2h=0.000033 cleanup=0.004588 total_in_prog=0.159746
+102400,parse-data,0,0.017333,0,,
+102400,parse-data,1,0.020558,0,,
+102400,parse-data,2,0.020168,0,,
+102400,parse-data,3,0.019991,0,,
+102400,parse-data,4,0.022107,0,,
+102400,parse-data,5,0.022787,0,,
+1024000,kc-c1,0,3.824864,0,1,
+1024000,kc-c1,1,3.822919,0,1,
+1024000,kc-c1,2,3.833942,0,1,
+1024000,kc-c1,3,3.797095,0,1,
+1024000,kc-c1,4,3.861832,0,1,
+1024000,kc-c1,5,3.813913,0,1,
+1024000,kc-c2,0,3.689074,0,1,
+1024000,kc-c2,1,3.674094,0,1,
+1024000,kc-c2,2,3.696070,0,1,
+1024000,kc-c2,3,3.694637,0,1,
+1024000,kc-c2,4,3.687438,0,1,
+1024000,kc-c2,5,3.679903,0,1,
+1024000,kc-c3,0,3.638515,0,1,
+1024000,kc-c3,1,3.723973,0,1,
+1024000,kc-c3,2,3.644427,0,1,
+1024000,kc-c3,3,3.661077,0,1,
+1024000,kc-c3,4,3.642979,0,1,
+1024000,kc-c3,5,3.645812,0,1,
+1024000,kc-c4,0,0.669508,0,1,
+1024000,kc-c4,1,0.674839,0,1,
+1024000,kc-c4,2,0.681576,0,1,
+1024000,kc-c4,3,0.678785,0,1,
+1024000,kc-c4,4,0.673942,0,1,
+1024000,kc-c4,5,0.668199,0,1,
+1024000,cuda-fast,0,0.518086,0,1,host_read=0.154853 cuda_init=0.166140 alloc=0.003658 h2d=0.015237 count_kernel=0.084731 hist_kernel=0.009259 d2h=0.000043 cleanup=0.020523 total_in_prog=0.454677
+1024000,cuda-fast,1,0.487550,0,1,host_read=0.163774 cuda_init=0.124303 alloc=0.003658 h2d=0.015238 count_kernel=0.084705 hist_kernel=0.009230 d2h=0.000037 cleanup=0.021068 total_in_prog=0.422242
+1024000,cuda-fast,2,0.471270,0,1,host_read=0.154831 cuda_init=0.119662 alloc=0.003657 h2d=0.015223 count_kernel=0.084704 hist_kernel=0.009238 d2h=0.000039 cleanup=0.020650 total_in_prog=0.408237
+1024000,cuda-fast,3,0.479024,0,1,host_read=0.156446 cuda_init=0.121835 alloc=0.003654 h2d=0.015224 count_kernel=0.084692 hist_kernel=0.009232 d2h=0.000042 cleanup=0.019882 total_in_prog=0.411238
+1024000,cuda-fast,4,0.470595,0,1,host_read=0.155683 cuda_init=0.117908 alloc=0.003650 h2d=0.015231 count_kernel=0.084705 hist_kernel=0.009236 d2h=0.000038 cleanup=0.020528 total_in_prog=0.407211
+1024000,cuda-fast,5,0.470711,0,1,host_read=0.152803 cuda_init=0.121904 alloc=0.003644 h2d=0.015233 count_kernel=0.084693 hist_kernel=0.009230 d2h=0.000037 cleanup=0.020539 total_in_prog=0.408311
+1024000,cuda-slow,0,7.195842,0,1,host_read=0.167226 cuda_init=0.118218 alloc=2.562521 h2d=4.071055 count_kernel=0.085026 hist_kernel=0.009275 d2h=0.000085 cleanup=0.019373 total_in_prog=7.032824
+1024000,cuda-slow,1,7.113881,0,1,host_read=0.161894 cuda_init=0.119185 alloc=2.509632 h2d=4.055225 count_kernel=0.084985 hist_kernel=0.009250 d2h=0.000060 cleanup=0.019103 total_in_prog=6.959382
+1024000,cuda-slow,2,7.161254,0,1,host_read=0.162981 cuda_init=0.123552 alloc=2.534780 h2d=4.073929 count_kernel=0.084982 hist_kernel=0.009254 d2h=0.000087 cleanup=0.019206 total_in_prog=7.008824
+1024000,cuda-slow,3,7.139014,0,1,host_read=0.158640 cuda_init=0.121709 alloc=2.546057 h2d=4.046212 count_kernel=0.084966 hist_kernel=0.009236 d2h=0.000058 cleanup=0.018885 total_in_prog=6.985813
+1024000,cuda-slow,4,7.115156,0,1,host_read=0.160803 cuda_init=0.125192 alloc=2.513580 h2d=4.053181 count_kernel=0.084955 hist_kernel=0.009254 d2h=0.000068 cleanup=0.019018 total_in_prog=6.966101
+1024000,cuda-slow,5,7.108975,0,1,host_read=0.158665 cuda_init=0.123677 alloc=2.518282 h2d=4.058702 count_kernel=0.084950 hist_kernel=0.009245 d2h=0.000065 cleanup=0.019272 total_in_prog=6.972903
+1024000,cuda-dumb,0,0.455750,0,0,host_read=0.155911 cuda_init=0.121788 alloc=0.003657 h2d=0.015242 count_kernel=0.064603 hist_kernel=0.009285 d2h=0.000047 cleanup=0.020532 total_in_prog=0.391297
+1024000,cuda-dumb,1,0.458377,0,0,host_read=0.156412 cuda_init=0.124789 alloc=0.003648 h2d=0.015229 count_kernel=0.064783 hist_kernel=0.009252 d2h=0.000039 cleanup=0.020663 total_in_prog=0.395046
+1024000,cuda-dumb,2,0.457675,0,0,host_read=0.153338 cuda_init=0.123900 alloc=0.003646 h2d=0.015237 count_kernel=0.064915 hist_kernel=0.009255 d2h=0.000040 cleanup=0.019519 total_in_prog=0.390077
+1024000,cuda-dumb,3,0.467262,0,0,host_read=0.154680 cuda_init=0.128871 alloc=0.003653 h2d=0.015232 count_kernel=0.064783 hist_kernel=0.009253 d2h=0.000044 cleanup=0.020330 total_in_prog=0.397079
+1024000,cuda-dumb,4,0.453102,0,0,host_read=0.150400 cuda_init=0.124855 alloc=0.003654 h2d=0.015233 count_kernel=0.064889 hist_kernel=0.009253 d2h=0.000038 cleanup=0.020226 total_in_prog=0.388774
+1024000,cuda-dumb,5,0.453814,0,0,host_read=0.152181 cuda_init=0.122722 alloc=0.003661 h2d=0.015234 count_kernel=0.064827 hist_kernel=0.009253 d2h=0.000038 cleanup=0.020467 total_in_prog=0.388613
+1024000,parse-data,0,0.161634,0,,
+1024000,parse-data,1,0.201639,0,,
+1024000,parse-data,2,0.202050,0,,
+1024000,parse-data,3,0.211811,0,,
+1024000,parse-data,4,0.196248,0,,
+1024000,parse-data,5,0.203852,0,,

@@ -1,0 +1,134 @@
+--- sources/gpu-kmer-counter/cuda-fast.cu	2026-10-26 17:54:26.928122391 +0800
++++ patched/cuda-fast.cu	2026-10-26 17:57:45.898916002 +0800
+@@ -9,6 +9,7 @@
+ #include <math.h>
+ #include <fcntl.h>
+ #include <limits.h>
++#include "bench.h"
+ 
+ typedef struct __ReadSeqList {
+ 	char* sequence;
+@@ -173,6 +174,7 @@
+     size_t len = 0;
+     ssize_t read;
+ 
++    double t0 = bench_now(), t1, t2, t3, t5, t6, t7;
+     fp = fopen(fn, "r");
+     if (fp == NULL) exit(EXIT_FAILURE);
+ 
+@@ -186,7 +188,7 @@
+         line[strcspn(line, "\n")] = 0;
+ 
+ 		ReadSeqList *node = (ReadSeqList*)malloc(sizeof(ReadSeqList));
+-        node->sequence = (char*)malloc(strlen(line));
++        node->sequence = (char*)malloc(strlen(line) + 1);
+         strcpy(node->sequence, line);
+         node->length = strlen(line);
+         node->next = NULL;
+@@ -221,44 +223,59 @@
+     
+     printf("read count: %d\t read length: %d\t avg. length: %d\n", read_count, read_length, fullength/read_count);
+    
++    t1 = bench_now();
++    CK(cudaFree(0)); // force context creation so it is timed separately
++    double ti = bench_now();
+ 	// allocate memory in device
+-	cudaMalloc((void **)&ht_d, sizeof(HashTable));
+-	cudaMalloc((void **)&reads_d, read_length * read_count * sizeof(char));
+-   	cudaMalloc((void **)&keys_d, capacity * sizeof(unsigned long long int));
+-	cudaMalloc((void **)&values_d, capacity * sizeof(unsigned int));
+-	cudaMalloc((void **)&cnt_d, 256 * sizeof(unsigned int));
++	CK(cudaMalloc((void **)&ht_d, sizeof(HashTable)));
++	CK(cudaMalloc((void **)&reads_d, read_length * read_count * sizeof(char)));
++   	CK(cudaMalloc((void **)&keys_d, capacity * sizeof(unsigned long long int)));
++	CK(cudaMalloc((void **)&values_d, capacity * sizeof(unsigned int)));
++	CK(cudaMalloc((void **)&cnt_d, 256 * sizeof(unsigned int)));
+ 
+     // initialize values
+-   	cudaMemset(keys_d, 0ULL, capacity * sizeof(unsigned long long int));
+-	cudaMemset(values_d, 0, capacity * sizeof(unsigned int));
+-	cudaMemset(cnt_d, 0, 256 * sizeof(unsigned int));
++   	CK(cudaMemset(keys_d, 0ULL, capacity * sizeof(unsigned long long int)));
++	CK(cudaMemset(values_d, 0, capacity * sizeof(unsigned int)));
++	CK(cudaMemset(cnt_d, 0, 256 * sizeof(unsigned int)));
+ 
+     
++    CK(cudaDeviceSynchronize()); // memsets are async; attribute them to alloc
++    t2 = bench_now();
+ 	// copy data to device
+     ht->keys = keys_d;
+     ht->values = values_d;
+ 
+-	cudaMemcpy(ht_d, ht, sizeof(HashTable), cudaMemcpyHostToDevice);
+-    cudaMemcpy(reads_d, reads, read_length * read_count * sizeof (char), cudaMemcpyHostToDevice);
++	CK(cudaMemcpy(ht_d, ht, sizeof(HashTable), cudaMemcpyHostToDevice));
++    CK(cudaMemcpy(reads_d, reads, read_length * read_count * sizeof (char), cudaMemcpyHostToDevice));
+ 
+ 
++    t3 = bench_now();
+     // invocar kernels
++    cudaEvent_t e0, e1, e2;
++    float ms_count, ms_hist;
++    CK(cudaEventCreate(&e0)); CK(cudaEventCreate(&e1)); CK(cudaEventCreate(&e2));
+     unsigned int thr = 1024;
+ 
+ 	
++	CK(cudaEventRecord(e0));
+ 	kernel_count_seq_kmers<<<ceil(read_count/(float)thr), thr>>>(ht_d, k, reads_d);
+-    cudaDeviceSynchronize();
++	CK(cudaEventRecord(e1));
++    CK_LAUNCH();
+ 
+ 
+ 	kernel_print_hist<<<ceil(capacity/(float)thr), thr>>>(ht_d, cnt_d);
+-    cudaDeviceSynchronize();
++	CK(cudaEventRecord(e2));
++    CK_LAUNCH();
++    CK(cudaEventElapsedTime(&ms_count, e0, e1));
++    CK(cudaEventElapsedTime(&ms_hist, e1, e2));
++    t5 = bench_now();
+ 
+ 
+     // copy data from device
+-	cudaMemcpy(ht, ht_d, sizeof(HashTable), cudaMemcpyDeviceToHost);
+-	cudaMemcpy(ht->keys, keys_d, capacity * sizeof(unsigned long long int), cudaMemcpyDeviceToHost);
+-	cudaMemcpy(ht->values, values_d, capacity * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+-	cudaMemcpy(cnt, cnt_d, 256 * sizeof(unsigned int), cudaMemcpyDeviceToHost);
++	CK(cudaMemcpy(ht, ht_d, sizeof(HashTable), cudaMemcpyDeviceToHost));
++	CK(cudaMemcpy(cnt, cnt_d, 256 * sizeof(unsigned int), cudaMemcpyDeviceToHost));
++    t6 = bench_now();
++    bench_dump_table(keys_d, values_d, capacity); // untimed, only with KC_DUMP
+ 
+ 
+ 
+@@ -271,20 +288,24 @@
+ 
+ 
+ 	// limpieza
+-    cudaFree(reads_d);
+-	cudaFree(ht_d);
+-	cudaFree(cnt_d);
+-	cudaFree(keys_d);
+-	cudaFree(values_d);
++    CK(cudaFree(reads_d));
++	CK(cudaFree(ht_d));
++	CK(cudaFree(cnt_d));
++	CK(cudaFree(keys_d));
++	CK(cudaFree(values_d));
+ 
+ 	// limpieza
+-	for(current = head; current; current=current->next){
++	for(current = head; current; current=head){
++        head = current->next;
+         free(current->sequence);
+         free(current);
+     }
+ 
+     free(reads);
+ 	HashTable_destory(ht);
++    t7 = bench_now();
++    fprintf(stderr, "TIMING host_read=%.6f cuda_init=%.6f alloc=%.6f h2d=%.6f count_kernel=%.6f hist_kernel=%.6f d2h=%.6f cleanup=%.6f total_in_prog=%.6f\n",
++            t1 - t0, ti - t1, t2 - ti, t3 - t2, ms_count / 1000.0, ms_hist / 1000.0, t6 - t5, t7 - t6, t7 - t0);
+     return 0;
+ }
+ 

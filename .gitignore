@@ -1,0 +1,7 @@
+# Large or regenerable inputs (see scripts/make_subsets.py, scripts/make_full.py)
+data/
+# Build output (see run_all.sh)
+bin/
+# Upstream clones with their own .git; SHAs recorded in REPORT.md and run_all.sh
+sources/
+__pycache__/

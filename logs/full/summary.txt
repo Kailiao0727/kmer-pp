@@ -1,0 +1,22 @@
+kc-c1 run0 18.759s match_c1=True
+kc-c1 run1 18.692s match_c1=True
+kc-c1 run2 18.782s match_c1=True
+kc-c1 run3 18.763s match_c1=True
+## kc-c1 median=18.763 min=18.692 max=18.782
+kc-c4-t4 run0 3.016s match_c1=True
+kc-c4-t4 run1 3.018s match_c1=True
+kc-c4-t4 run2 2.962s match_c1=True
+kc-c4-t4 run3 3.033s match_c1=True
+## kc-c4-t4 median=3.018 min=2.962 max=3.033
+kc-c4-t12 run0 2.443s match_c1=True
+kc-c4-t12 run1 2.432s match_c1=True
+kc-c4-t12 run2 2.434s match_c1=True
+kc-c4-t12 run3 2.437s match_c1=True
+## kc-c4-t12 median=2.434 min=2.432 max=2.437
+cuda-fast run0 1.555s match_c1=True
+cuda-fast run1 1.519s match_c1=True
+cuda-fast run2 1.521s match_c1=True
+cuda-fast run3 1.517s match_c1=True
+## cuda-fast median=1.519 min=1.517 max=1.521
+## stages(ms) host_read=712.4 cuda_init=121.4 alloc=3.7 h2d=74.4 count_kernel=411.3 hist_kernel=33.6 d2h=0.0 cleanup=75.1 total_in_prog=1432.3
+distinct kmers (sum of hist bins 1..255): 73601803
