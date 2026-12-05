@@ -15,7 +15,10 @@ SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1
       combo (the AoS table with the serial and the best parallel host preparation),
       init (CUDA context creation overlapped with parsing, -I),
       pipe (S-BATCH vs S-PIPE: batch size 16K/64K/256K/1M reads x 1/2/4 streams, S-BATCH at each batch size),
-      ppipe (P-PIPE: 1/2/4/6/12 parser threads, SoA and AoS, at the batch/stream setting given by PIPE_B/PIPE_S)
+      ppipe (P-PIPE: 1/2/4/6/12 parser threads, SoA and AoS, at the batch/stream setting given by PIPE_B/PIPE_S),
+      pool (S-PIPE-64K-S2 with 4/8/16/80 host buffers: does back-pressure on the parser cost time?),
+      final (Phase 6 ablation chain V0 -> ... -> P-PIPE-2-AOS, plus the CPU references kc-c1 and kc-c4;
+             verify skips the CPU programs, whose histograms bench still checks against kc-c1's)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -25,8 +28,9 @@ from race import compare  # dump file vs expected key->count dict
 
 K, P, RUNS = 31, 27, 5
 BIN = f"{ROOT}/bin"
-STAGES = ["host_read", "cuda_init", "alloc", "h2d", "count_kernel", "pipeline", "hist_kernel", "d2h", "cleanup",
-          "total_in_prog"]  # batched versions report `pipeline` instead of h2d + count_kernel
+STAGES = ["host_read", "parse_busy", "cuda_init", "alloc", "h2d", "count_kernel", "pipeline", "hist_kernel", "d2h", "cleanup",
+          "total_in_prog"]  # batched versions report `pipeline` instead of h2d + count_kernel, and
+                            # `parse_busy` (parsing without the waits for a free buffer)
 
 
 def data(ds, ext):
@@ -78,6 +82,18 @@ def versions(set_name, ds):
             sfx = "-AOS" if lay == "aos" else ""
             vs += [kc_gpu(f"P-PIPE-{t}{sfx}", ds, "-b", b, "-S", n, "-t", str(t), "-L", lay) for t in (1, 2, 4, 6, 12)]
         return vs
+    if set_name == "pool":
+        return [kc_gpu(f"S-PIPE-64K-S2-N{n}", ds, "-b", "65536", "-S", "2", "-N", str(n)) for n in (4, 8, 16, 80)]
+    if set_name == "final":
+        pipe = ["-b", "65536", "-S", "2"]
+        return [v0(ds), kc_gpu("R-STD-LL", ds, "-s", "ll"), kc_gpu("S-BULK", ds, "-s", "pack"),
+                kc_gpu("S-BULK-AOS", ds, "-L", "aos"), kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos"),
+                kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I"),
+                kc_gpu("S-PIPE", ds, *pipe), kc_gpu("S-PIPE-AOS", ds, *pipe, "-L", "aos"),
+                kc_gpu("P-PIPE-2-AOS", ds, *pipe, "-t", "2", "-L", "aos"),
+                ("kc-c1", [f"{BIN}/kc-c1", "-k", str(K), data(ds, "fa")]),
+                ("kc-c4-t4", [f"{BIN}/kc-c4", "-t", "4", "-k", str(K), data(ds, "fa")]),
+                ("kc-c4-t12", [f"{BIN}/kc-c4", "-t", "12", "-k", str(K), data(ds, "fa")])]
     sys.exit(f"unknown set {set_name}")
 
 
@@ -134,7 +150,7 @@ def verify(set_name):
         for h in f:
             s = next(f).rstrip("\n")
             o.write(h + "".join(s[i:i + 60] + "\n" for i in range(0, len(s), 60)))
-    cases = versions(set_name, 10240)
+    cases = [c for c in versions(set_name, 10240) if not c[0].startswith("kc-c")]
     if set_name == "base":
         cases += [(n + "-multiline", c[:-1] + [multi]) for n, c in cases if n != "V0"]
     for name, cmd in cases:
@@ -150,7 +166,7 @@ def verify(set_name):
 
     # 2. full dataset: whole-table fingerprint must equal V0's, histogram must equal kc-c1's
     ref_h, ref_sum = c1_hist("full"), None
-    full = versions(set_name, "full")
+    full = [c for c in versions(set_name, "full") if not c[0].startswith("kc-c")]
     for name, cmd in ([v0("full")] if full[0][0] != "V0" else []) + full:
         out = f"{d}/{name}.full.out"
         rc, fp = run_with_dump(cmd, out, None)

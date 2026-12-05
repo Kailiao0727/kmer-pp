@@ -1,3 +1,3 @@
-PARSE workers=4 parse=0.046797 gather=0.000001
-INIT thread=0.122778 wait=0.075969
-TIMING host_read=0.046885 cuda_init=0.075969 alloc=0.004791 h2d=0.074612 count_kernel=0.216774 hist_kernel=0.033862 d2h=0.000021 cleanup=0.019671 total_in_prog=0.472755
+PARSE workers=4 parse=0.046981 gather=0.000001
+INIT thread=0.124545 wait=0.077568
+TIMING host_read=0.047087 cuda_init=0.077568 alloc=0.005053 h2d=0.074575 count_kernel=0.216675 hist_kernel=0.033854 d2h=0.000021 cleanup=0.019703 total_in_prog=0.474708

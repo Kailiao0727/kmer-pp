@@ -1,0 +1,2 @@
+PIPE batch=65536 streams=2 buffers=4 parsers=1 serial=0 batches=16 parse_max=0.161293 feeder_wait=0.028933 parser_wait=0.129235 parse_busy_sum=0.032049 pin=0.002628
+TIMING host_read=0.161293 parse_busy=0.032049 cuda_init=0.123200 alloc=0.004976 pipeline=0.046639 hist_kernel=0.008622 d2h=0.000019 cleanup=0.013533 total_in_prog=0.197128

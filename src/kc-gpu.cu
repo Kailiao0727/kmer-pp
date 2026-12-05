@@ -724,11 +724,14 @@ struct BatchSink {
 	Batch cur;
 	size_t used, rec_start;
 	unsigned nrec;            // records this sink parsed (for check_length's message)
-	explicit BatchSink(Pipe *p) : pp(p), used(0), rec_start(0), nrec(0) { cur.p = NULL; }
+	double wait;              // seconds spent waiting for a free buffer
+	explicit BatchSink(Pipe *p) : pp(p), used(0), rec_start(0), nrec(0), wait(0) { cur.p = NULL; }
 	void ensure()
 	{
 		if (!cur.p) {
+			double a = bench_now();
 			if (!pp->free_bufs.pop(cur)) die("buffer pool closed");
+			wait += bench_now() - a;
 			cur.n = 0, used = rec_start = 0;
 		}
 	}
@@ -759,7 +762,7 @@ struct BatchSink {
 	}
 };
 
-struct Parser { const Input *in; size_t start, end; Pipe *pp; double secs; };
+struct Parser { const Input *in; size_t start, end; Pipe *pp; double secs, wait; };
 
 static void *parser_thread(void *arg)
 {
@@ -769,6 +772,7 @@ static void *parser_thread(void *arg)
 	parse_range(w->in->buf, w->in->size, w->start, w->end, sink);
 	sink.flush();
 	w->secs = bench_now() - a;
+	w->wait = sink.wait;
 	w->pp->full.producer_done();
 	return NULL;
 }
@@ -884,10 +888,13 @@ static int count_batched(const char *fn, int k, unsigned int p, const Options &o
 		read_count += b.n;
 	}
 	CK(cudaDeviceSynchronize());
-	double t3 = bench_now(), parse_max = 0;
+	double t3 = bench_now(), parse_max = 0, busy_max = 0, busy_sum = 0;
 	for (int i = 0; i < NP; ++i) {
 		pthread_join(ptid[i], NULL);
+		double busy = ps[i].secs - ps[i].wait;
 		if (ps[i].secs > parse_max) parse_max = ps[i].secs;
+		if (busy > busy_max) busy_max = busy;
+		busy_sum += busy;
 	}
 	if (read_count == 0) die("no records");
 	if (read_count > UINT_MAX) die("too many reads");
@@ -926,14 +933,15 @@ static int count_batched(const char *fn, int k, unsigned int p, const Options &o
 	free(hbuf); free(pinned); free(rel); free(ps); free(ptid); free(reads_d); free(st);
 	unmap_input(in);
 	double t7 = bench_now();
-	// host_read: parsers' span from t0 (overlaps everything after it); cuda_init: init thread;
+	// host_read: parsers' span from t0 (overlaps everything after it, includes waiting for buffers);
+	// parse_busy: the busiest parser's span minus its waits for a free buffer; cuda_init: init thread;
 	// alloc: from the init join to the start of feeding; pipeline: feeding until all batch kernels
 	// finished (contains every copy and count kernel, and any wait for the parsers)
 	fprintf(stderr, "PIPE batch=%u streams=%d buffers=%d parsers=%d serial=%d batches=%u parse_max=%.6f "
-	        "feeder_wait=%.6f parser_wait=%.6f pin=%.6f\n", pp.batch_reads, S, NB, NP, (int)serial, nbatches,
-	        parse_max, pp.full.wait, pp.free_bufs.wait, t_pin);
-	fprintf(stderr, "TIMING host_read=%.6f cuda_init=%.6f alloc=%.6f pipeline=%.6f hist_kernel=%.6f d2h=%.6f cleanup=%.6f total_in_prog=%.6f\n",
-	        parse_max, init_job.secs, t2 - t1, t3 - t2, ms_hist / 1000.0, t6 - t5, t7 - t6, t7 - t0);
+	        "feeder_wait=%.6f parser_wait=%.6f parse_busy_sum=%.6f pin=%.6f\n", pp.batch_reads, S, NB, NP,
+	        (int)serial, nbatches, parse_max, pp.full.wait, pp.free_bufs.wait, busy_sum, t_pin);
+	fprintf(stderr, "TIMING host_read=%.6f parse_busy=%.6f cuda_init=%.6f alloc=%.6f pipeline=%.6f hist_kernel=%.6f d2h=%.6f cleanup=%.6f total_in_prog=%.6f\n",
+	        parse_max, busy_max, init_job.secs, t2 - t1, t3 - t2, ms_hist / 1000.0, t6 - t5, t7 - t6, t7 - t0);
 	return 0;
 }
 

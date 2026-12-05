@@ -150,6 +150,7 @@ python3 scripts/versions.py bench full   # 效能量測
 6. ~~P-BULK：Pthreads 多執行緒解析（Phase 2）。~~ 已完成，見第 13 節：host 準備 223 → 37 ms；與 AoS 合併後 wall time 574 ms。
 7. ~~CUDA 初始化與解析重疊。~~ 已完成，見第 14 節：最佳 wall time 539 ms。
 8. ~~S-BATCH／S-PIPE／P-PIPE 與 Nsight Systems 重疊驗證（Phase 3、4）。~~ 已完成，見第 15 節：最佳 wall time 468 ms（相對 V0 3.1×）。
+9. ~~最終評估（Phase 6）：消融、CPU 參考、輸入大小、記憶體。~~ 已完成，見第 16 節。
 2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
 3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
 4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
@@ -480,3 +481,101 @@ P-PIPE-1-AOS 的 total_in_prog（415.8 ms）分解：初始化 121 → 配置 5 
 
 - **瓶頸轉移的完整路徑（實測）**：V0 受 host 限制（linked list 與 getline）→ S-BULK 受 GPU kernel 限制 → AoS 後 GPU 與 host 接近平衡 → P-BULK／init 重疊後受「初始化 + GPU」串行的限制 → pipeline 後只剩 GPU kernel 與固定成本。
 - **「多執行緒解析」與「pipeline」兩條路線的比較**：單獨使用時，P-BULK-4-H-AOS-I（541 ms）與 S-PIPE-AOS（472 ms）都有效，但 pipeline 更好，因為它同時藏住解析、複製和初始化等待。兩者合併（P-PIPE）沒有額外好處，因為 pipeline 之後 host 已經不在關鍵路徑上。
+
+## 16. 最終評估（Phase 6，2026-12-05）
+
+### 16.1 補充：pipeline 的實際解析時間與 buffer pool 大小
+
+第 15 節 pipeline 版本的 `host_read` 是 parser 從程式開始到結束的總時間，大部分是在等空的 buffer（背壓），不是解析本身。現在 TIMING 多了 `parse_busy`：最忙的 parser 扣掉等待後的時間。
+
+`versions.py bench pool full`（S-PIPE-64K-S2，只改 host buffer 數，中位數，ms）：
+
+| buffers | host_read | parse_busy | pipeline | cleanup | wall |
+|---|---|---|---|---|---|
+| 4（預設） | 512.6 | **132.1** | 413.3 | 26.0 | **645.9** |
+| 8 | 484.6 | 135.4 | 413.5 | 34.4 | 652.3 |
+| 16 | 443.9 | 148.1 | 412.9 | 44.3 | 664.7 |
+| 80（可裝下全部資料） | 232.7 | 232.7 | 413.2 | 71.2 | 694.2 |
+
+- **背壓沒有成本（實測）**：pool 越大，parser 等得越少，但 pipeline 時間完全不變（約 413 ms），因為瓶頸是 GPU。
+- **pool 越大反而越慢（實測）**：buffer 多了，第一次寫入的 page fault 又回來（parse_busy 132 → 233 ms），pin／unpin 大量記憶體也讓 cleanup 從 26 增加到 71 ms。
+- 實際解析 132 ms，比 S-BULK 的 225 ms 短，原因是 buffer 重複使用，沒有 page fault（第 13.4 節）。
+
+### 16.2 方法
+
+`versions.py verify final`（GPU 版本：sub10240 與 oracle 完全一致，完整資料的表指紋與 V0 相同，全部 OK），然後 `versions.py bench final full 1024000 102400 10240`：每個資料集暖機 1 輪 + 5 輪，12 個程式交錯執行，全部 216 次執行都成功，直方圖都與 kc-c1 相同。CPU 參考程式（kc-c1、kc-c4）讀同一個 `.fa`，V0 讀 `.txt`。console 輸出在 `logs/versions/final_console.log`。
+
+本輪 V0 是 1499 ms，比第 5 節（1459 ms）慢約 3%，cuda_init 較長（152 vs 約 118 ms）。以下的倍數都用同一輪的數字計算。
+
+### 16.3 消融：從 V0 一步一步到最終版本（完整資料，wall 中位數，ms）
+
+| # | 版本 | 這一步改了什麼 | wall | 相對 V0 | 這一步省下 |
+|---|---|---|---|---|---|
+| 0 | V0 | 原始（patched）cuda-fast，`.txt` + getline + linked list | 1499.1 | 1.00× | — |
+| 1 | R-STD-LL | FASTA + mmap parser，仍用 linked list | 1336.1 | 1.12× | 163 |
+| 2 | S-BULK | 直接打包進連續 buffer，不用 linked list | 957.4 | 1.57× | 379 |
+| 3 | S-BULK-AOS | hash table 改成 16-byte AoS slot | 763.3 | 1.96× | 194 |
+| 4 | P-BULK-12-AOS | 12 個 Pthreads 平行解析 | 578.4 | 2.59× | 185 |
+| 5 | P-BULK-4-H-AOS-I | huge pages + CUDA 初始化與解析重疊 | 537.9 | 2.79× | 41 |
+| 6 | S-PIPE-AOS | 改用 pipeline（1 個 parser、64K reads、2 streams） | 469.8 | 3.19× | 68 |
+| 7 | **P-PIPE-2-AOS** | pipeline + 2 個 parser | **468.4** | **3.20×** | 1（誤差內） |
+
+每個版本的五次執行範圍都在中位數 ±1% 以內（第 5、6、7 步的最小～最大：535.9–539.8、468.5–473.3、465.9–472.9）。
+
+**2×2 交叉（實測）**：兩項主要改進（AoS 與 pipeline）效果大致可相加。
+
+| | SoA | AoS | AoS 省下 |
+|---|---|---|---|
+| 不分批（S-BULK） | 957.4 | 763.3 | 194 |
+| pipeline（S-PIPE） | 647.8 | 469.8 | 178 |
+| pipeline 省下 | 310 | 294 | |
+
+### 16.4 與 CPU 程式比較，以及輸入大小（wall 中位數，ms）
+
+| reads | V0 | S-BULK | P-BULK-4-H-AOS-I | **P-PIPE-2-AOS** | kc-c1 | kc-c4 -t 4 | kc-c4 -t 12 |
+|---|---|---|---|---|---|---|---|
+| 10,240 | 197.8 | 193.6 | 200.6 | 208.9 | 30.1 | 21.1 | **13.7** |
+| 102,400 | 219.3 | 210.3 | 210.3 | 208.6 | 433.2 | 135.8 | **104.4** |
+| 1,024,000 | 509.4 | 349.7 | 265.5 | **259.5** | 3770.2 | 656.7 | 565.1 |
+| 4,963,328（完整） | 1499.1 | 957.4 | 537.9 | **468.4** | 18233.2 | 2957.0 | 2471.8 |
+
+完整資料上，P-PIPE-2-AOS 比 kc-c4 `-t 12`（CPU 最快）快 **5.3×**，比 kc-c1 快 39×。
+
+**小輸入時 GPU 版本反而比 CPU 慢（實測）。** 所有 GPU 版本在小輸入時都約 200 ms，這是固定成本：CUDA 初始化約 120 ms、程式啟動與結束約 65 ms（載入 CUDA 函式庫、銷毀 context）、table 配置與清零約 5 ms，而且 table 不論輸入大小都是 2^27 slots。10,240 reads 時 kc-c4 只要 14 ms；102,400 reads 時 kc-c4 仍快 2 倍；1,024,000 reads 時 GPU 快 2.2 倍。
+
+**交叉點（推估）**：用 1M 與完整資料兩點做線性近似，P-PIPE-2-AOS 約為 206 ms + 53 ms／百萬 reads，kc-c4 `-t 12` 約為 81 ms + 484 ms／百萬 reads，交叉點約在 **30 萬 reads**（約 30 MB 的 FASTA）。這只是兩點的線性外推，沒有實測。
+
+**hist kernel 的補充（實測，解釋為推論）**：小輸入時 AoS 的 hist kernel（4.6 ms）比 SoA（1.3 ms）慢 3.5 倍，接近讀取量的比例（2 GiB vs 0.5 GiB），表示空的 table 時它受記憶體頻寬限制。完整資料時兩者都約 34 ms，推測那時受 7,360 萬次對 256 個計數器的 atomic 競爭限制。這也回答了第 12.5 節留下的問題。
+
+### 16.5 記憶體峰值（完整資料，`scripts/memory.py`，`results/memory.csv`）
+
+| 版本 | host RSS 峰值 | GPU 峰值 |
+|---|---|---|
+| V0 | 1249 MiB | 2196 MiB |
+| R-STD-LL | 1926 MiB | 2196 MiB |
+| S-BULK | 1245 MiB | 2196 MiB |
+| S-BULK-AOS／P-BULK-12-AOS／P-BULK-4-H-AOS-I | 1244–1250 MiB | 2708 MiB |
+| S-PIPE | **795 MiB** | **1738 MiB** |
+| S-PIPE-AOS／P-PIPE-2-AOS | **795 MiB** | 2250 MiB |
+| kc-c1 | 1562 MiB | — |
+| kc-c4 -t 4／-t 12 | 1327／1360 MiB | — |
+
+- host RSS 包含 mmap 的輸入檔中被讀到的 page（約 676 MiB，與 page cache 共用），所以不全是程式私有的記憶體。V0 用 getline 讀檔，不計入這部分，但它有 linked list 和一份連續 buffer。
+- GPU：SoA table 1.5 GiB、AoS table 2 GiB、整份 reads 473 MiB，另有約 190 MiB 是 CUDA context。pipeline 只需要 2 塊各 6 MiB 的 device buffer，所以 GPU 與 host 都少了約 450 MiB。**pipeline 讓可處理的資料量不再受 GPU 記憶體限制**，剩下的限制只有 table 本身。
+- GPU 峰值是用 nvidia-smi 每 20–50 ms 取樣一次，短暫的峰值可能沒量到，但這些配置都持續整個執行過程。
+
+### 16.6 研究問題的回答（實測數據；解釋的部分已在各節標註）
+
+- **RQ：原始程式的瓶頸在哪？** 在 host：linked list 與 getline 讓 host 準備佔 V0 的 44%（664／1499 ms）。換掉之後（S-BULK），瓶頸移到 GPU 的 count kernel（410 ms）。
+- **RQ：GPU kernel 受什麼限制？** 隨機 DRAM sector 交易的速率（約 3.24G 個／秒）。block size 與 occupancy 都沒有影響；把 key 與 count 放進同一個 sector 後，交易數減半，kernel 快 1.89 倍（第 11、12 節）。
+- **RQ：多執行緒解析能帶來多少？** 解析本身 6.0×（12 執行緒，223 → 37 ms）。但依 Amdahl's law，wall time 只快 1.23×；而且有一半的單執行緒解析時間其實是 page fault（第 13 節）。
+- **RQ：pipeline 能帶來多少？哪個重疊最重要？** 解析與 GPU 重疊、複製與 kernel 重疊各省約 100 ms，nsys 證實 96% 的複製被隱藏、GPU 幾乎沒有空檔。pinned memory 沒有讓傳輸變快（PCIe 4.0 x4 已飽和）。pipeline 之後，多執行緒解析不再有幫助，因為 host 已經不在關鍵路徑上（第 15 節）。
+- **瓶頸轉移的路徑**：host（V0）→ GPU kernel（S-BULK）→ GPU 與 host 接近（AoS）→ 初始化 + GPU 串行（P-BULK + init 重疊）→ 只剩 GPU kernel 與固定成本（pipeline）。
+
+### 16.7 限制
+
+- 只在一台機器上測（Ryzen 5 8500G、RTX 4070 SUPER、PCIe 4.0 x4）。在 x16 的機器上，h2d 會快很多，pipeline 隱藏複製的效益會變小。
+- 輸入都從 page cache 讀取，沒有測冷啟動的磁碟讀取。
+- 只測固定長度 100 bp 的 reads、k=31、p=27。
+- 小輸入時固定成本主導，table 大小沒有依輸入調整，對 GPU 版本較不利。
+- 交叉點與 hist kernel 的解釋是推估或推論，沒有直接驗證。

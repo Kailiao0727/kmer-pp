@@ -1,2 +1,2 @@
-PIPE batch=65536 streams=2 buffers=4 parsers=2 serial=0 batches=76 parse_max=0.333708 feeder_wait=0.207345 parser_wait=0.517150 pin=0.002760
-TIMING host_read=0.333708 cuda_init=0.115220 alloc=0.004891 pipeline=0.230447 hist_kernel=0.033858 d2h=0.000019 cleanup=0.024102 total_in_prog=0.408659
+PIPE batch=65536 streams=2 buffers=4 parsers=2 serial=0 batches=76 parse_max=0.337258 feeder_wait=0.209530 parser_wait=0.528636 parse_busy_sum=0.144603 pin=0.002655
+TIMING host_read=0.337258 parse_busy=0.076414 cuda_init=0.117440 alloc=0.004985 pipeline=0.230951 hist_kernel=0.033873 d2h=0.000020 cleanup=0.024271 total_in_prog=0.411696
