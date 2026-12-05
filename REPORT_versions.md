@@ -145,7 +145,64 @@ python3 scripts/versions.py bench full   # 效能量測
 
 ## 10. 下一步
 
-1. 在 S-BULK 上做 block size sweep（128／256／512／1024），確認 count kernel 有沒有容易取得的加速空間。
+1. ~~在 S-BULK 上做 block size sweep（128／256／512／1024），確認 count kernel 有沒有容易取得的加速空間。~~ 已完成，見第 11 節：沒有加速空間。
 2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
 3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
 4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
+
+## 11. 實驗 1：count kernel 的 block size sweep（2026-12-05）
+
+在 S-BULK 上只改變 count kernel 每個 block 的 threads 數（`kc-gpu -B`），其他全部固定：完整資料、p=27、k=31、histogram kernel 維持 1024。count kernel 使用 26 個 registers，不會限制 occupancy。
+
+### 11.1 正確性
+
+四種 block size 都通過 `versions.py verify blocks`：sub10240 與 Python oracle 完全一致，完整資料的整張表指紋與 V0 相同。
+
+### 11.2 時間（暖機 1 輪 + 5 輪，四個設定交錯執行，中位數，ms）
+
+| Block size | wall | count kernel | host_read | h2d | hist kernel |
+|---|---|---|---|---|---|
+| 1024（V0 設定） | 956.7 | 409.8 | 226.3 | 74.4 | 33.7 |
+| 512 | 959.7 | 412.3 | 227.1 | 74.4 | 33.7 |
+| 256 | 959.9 | 411.9 | 227.1 | 74.4 | 33.7 |
+| 128 | 956.5 | 411.4 | 225.8 | 74.4 | 33.7 |
+
+**block size 對 count kernel 沒有影響**，差異在量測誤差內（< 1%）。
+
+### 11.3 Nsight Compute（完整資料，p=27，負載約 55%）
+
+報告檔：`logs/ncu/full_S-BULK-B{1024,128}.ncu-rep`；指標匯出在同目錄的 `*.details.csv` 與 `*.atomics.csv`。ncu 量到的 kernel 時間（約 435 ms）比一般執行略長，是 profiler 的額外成本。
+
+| 指標 | B1024 | B128 |
+|---|---|---|
+| 理論／實際 occupancy | 66.7% / 63.4% | 100% / 94.5% |
+| 每個 SM 的 active warps | 30.4 | 45.4 |
+| 每次 issue 的 warp 週期 | 707 | 1061 |
+| 有 eligible warp 的週期比例 | 1.09% | 1.07% |
+| stall 中 long scoreboard 的比例 | 97.3% | 86.7% |
+| DRAM 頻寬使用率 | 21.1% | 21.1% |
+| L2 atomic 單元忙碌比例 | 4.2% | 4.1% |
+| L2 atomic requests | 748.3M | 748.2M |
+| 其中 L2 miss | 682.4M（91%） | 684.8M（92%） |
+| DRAM 讀／寫 sectors | 713M / 695M | 714M / 698M |
+| SM 運算使用率 | 1.07% | 1.07% |
+
+### 11.4 分析
+
+**提高 occupancy 被等比例的延遲增加抵消（實測）。** block 改成 128 後，每個 SM 同時有 1.5 倍的 warps，但每個 warp 每條指令等待的時間也變成 1.5 倍（707 → 1061 週期），所以吞吐量不變。依 Little's law（吞吐量 = 同時在途的請求數 ÷ 延遲），這代表 kernel 受某個**固定吞吐量的資源**限制，而不是單純的延遲問題；增加 warps 只是讓更多請求排隊。
+
+**每個 k-mer 的記憶體成本（由上表計算）：**
+
+- 347,432,960 個 k-mers 產生 748.3M 次 L2 atomic，平均每個 k-mer **2.15 次**：key 的 `atomicCAS`、value 的 `atomicAdd`，以及約 0.15 次因碰撞多做的 `atomicCAS`。
+- 91% 的 atomic 在 L2 miss，必須到 DRAM 讀取一個 32-byte sector，之後再寫回。DRAM 讀寫合計 1.41G sectors，**每個 k-mer 約 4.05 個 sectors**。
+- keys 與 values 是兩個分開的陣列，所以每個 k-mer 會碰到**兩個不同的 sector**，各自讀一次、寫回一次，正好約 4 個。
+- 讀取 reads 本身的流量大多在 L2 命中，DRAM 讀取量（713M sectors）幾乎全來自 atomic。輸入資料只有約 15.5M 個 sectors。
+
+**瓶頸是什麼（推論，尚未直接證明）。** L2 atomic 單元只有 4% 忙碌，不是瓶頸。DRAM 的頻寬使用率只有 21%，但這是以連續傳輸為基準的比例；這裡的存取是完全隨機的 32-byte sector，每次都可能需要開新的 DRAM row。目前的數據與「受 DRAM 隨機存取的交易速率限制」一致：DRAM 交易數固定為每個 k-mer 約 4 個，不論 occupancy 多高，kernel 時間都不變。這是推論，ncu 沒有直接顯示 row activation 的飽和程度。
+
+### 11.5 對後續計畫的影響
+
+1. **block size 不需要再調整**，後續版本維持 1024，與 V0 一致。
+2. **kernel 最佳化的首選應改成「減少每個 k-mer 的 DRAM 交易數」**，而不是提高 occupancy 或 latency hiding。最直接的候選是把 key 與 value 放進同一個 16-byte slot（array of structs），讓兩次 atomic 落在同一個 sector：第二次 atomic 會在 L2 命中，DRAM 交易數可能從約 4 個降到約 2 個。預期效果是推估，需要實作驗證。
+3. **transposed read layout 優先度降低**：讀取 reads 的流量大多在 L2 命中，不是 DRAM 的主要來源。
+4. **cooperative probing 的效益可能有限**：平均每個 k-mer 只多 0.15 次探測，而且相鄰 slot 本來就常在同一個 sector。它能改善的是 warp 分歧（每個 warp 平均只有 19.8 個 active threads），但在記憶體交易數成為瓶頸時，這可能不是主要因素。

@@ -3,10 +3,11 @@
 // except that the count kernel takes the read count and length as arguments instead of reading
 // them from the shared HashTable (needed once batches arrive). Only host input preparation differs.
 //
-// Usage: kc-gpu [-s ll|pack] [-w out.txt] k p in.fa
-//   -w out   write the prepared reads, one per line, to `out` and exit before any CUDA call (testing)
+// Usage: kc-gpu [-s ll|pack] [-B threads] [-w out.txt] k p in.fa
 //   -s ll    R-STD-LL: per-read node + sequence malloc into a linked list, then flatten (V0's structure)
 //   -s pack  S-BULK:   append reads directly into one contiguous buffer (default)
+//   -B n     threads per block of the count kernel (default 1024, as V0; the histogram kernel keeps 1024)
+//   -w out   write the prepared reads, one per line, to `out` and exit before any CUDA call (testing)
 // Input: uncompressed FASTA, single- or multi-line records, all reads the same length.
 #include <cuda.h>
 
@@ -273,9 +274,16 @@ __global__ void kernel_print_hist(const HashTable *ht, unsigned int *cnt_d)
 
 enum Structure { S_LIST, S_PACK };
 
-static int count_file(const char *fn, int k, unsigned int p, Structure structure, const char *write_reads)
+struct Options {
+	Structure structure;
+	unsigned int count_block;  // threads per block, count kernel
+	const char *write_reads;   // -w: dump prepared reads and exit
+};
+
+static int count_file(const char *fn, int k, unsigned int p, const Options &opt)
 {
-	const unsigned int thr = 1024;
+	const Structure structure = opt.structure;
+	const unsigned int thr = 1024, cthr = opt.count_block;
 	unsigned int capacity = 1U << p;
 	unsigned int cnt[256];
 	unsigned int read_count, read_length;
@@ -297,8 +305,8 @@ static int count_file(const char *fn, int k, unsigned int p, Structure structure
 	}
 	if (read_count == 0) die("no records");
 	size_t bytes = (size_t)read_count * read_length;
-	if (write_reads) {
-		FILE *fo = fopen(write_reads, "w");
+	if (opt.write_reads) {
+		FILE *fo = fopen(opt.write_reads, "w");
 		if (!fo) die("cannot open -w output");
 		for (size_t i = 0; i < read_count; ++i) {
 			fwrite(reads + i * read_length, 1, read_length, fo);
@@ -340,7 +348,7 @@ static int count_file(const char *fn, int k, unsigned int p, Structure structure
 	float ms_count, ms_hist;
 	CK(cudaEventCreate(&e0)); CK(cudaEventCreate(&e1)); CK(cudaEventCreate(&e2));
 	CK(cudaEventRecord(e0));
-	kernel_count_seq_kmers<<<(read_count + thr - 1) / thr, thr>>>(ht_d, k, reads_d, read_count, read_length);
+	kernel_count_seq_kmers<<<(read_count + cthr - 1) / cthr, cthr>>>(ht_d, k, reads_d, read_count, read_length);
 	CK(cudaEventRecord(e1));
 	CK_LAUNCH();
 	kernel_print_hist<<<(capacity + thr - 1) / thr, thr>>>(ht_d, cnt_d);
@@ -382,18 +390,19 @@ static int count_file(const char *fn, int k, unsigned int p, Structure structure
 
 int main(int argc, char *argv[])
 {
-	const char *usage = "usage: kc-gpu [-s ll|pack] [-w out.txt] k p in.fa";
-	Structure structure = S_PACK;
-	const char *write_reads = NULL;
+	const char *usage = "usage: kc-gpu [-s ll|pack] [-B threads] [-w out.txt] k p in.fa";
+	Options opt = { S_PACK, 1024, NULL };
 	int c;
-	while ((c = getopt(argc, argv, "s:w:")) >= 0) {
-		if (c == 's' && strcmp(optarg, "ll") == 0) structure = S_LIST;
-		else if (c == 's' && strcmp(optarg, "pack") == 0) structure = S_PACK;
-		else if (c == 'w') write_reads = optarg;
+	while ((c = getopt(argc, argv, "s:B:w:")) >= 0) {
+		if (c == 's' && strcmp(optarg, "ll") == 0) opt.structure = S_LIST;
+		else if (c == 's' && strcmp(optarg, "pack") == 0) opt.structure = S_PACK;
+		else if (c == 'B') opt.count_block = (unsigned int)strtoul(optarg, NULL, 10);
+		else if (c == 'w') opt.write_reads = optarg;
 		else die(usage);
 	}
 	if (argc - optind != 3) die(usage);
+	if (opt.count_block == 0 || opt.count_block > 1024 || opt.count_block % 32) die("-B must be a multiple of 32 in [32, 1024]");
 	int k = (int)strtol(argv[optind], NULL, 10);
 	unsigned int p = (unsigned int)strtol(argv[optind + 1], NULL, 10);
-	return count_file(argv[optind + 2], k, p, structure, write_reads);
+	return count_file(argv[optind + 2], k, p, opt);
 }

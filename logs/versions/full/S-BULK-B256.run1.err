@@ -1,0 +1,1 @@
+TIMING host_read=0.225629 cuda_init=0.115901 alloc=0.003654 h2d=0.074591 count_kernel=0.411938 hist_kernel=0.033673 d2h=0.000036 cleanup=0.040997 total_in_prog=0.906615

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Correctness checks and benchmark for the revised versions (V0 reference + bin/kc-gpu variants).
 
-  versions.py verify             exact key->count vs an independent oracle on sub10240 (+ multi-line FASTA),
-                                 then a full-table fingerprint (tools/dumpsum) of every version vs V0 on full
-  versions.py bench DATASET ...  1 warm-up + 5 runs per version, fresh process each, run sequentially;
-                                 DATASET is full or a subset size. Writes logs/versions/DATASET/*,
-                                 appends results/versions_runs.csv, prints stage medians
+  versions.py verify [SET]           exact key->count vs an independent oracle on sub10240 (+ multi-line FASTA
+                                     for the base set), then a full-table fingerprint (tools/dumpsum) of every
+                                     version vs V0 on full
+  versions.py bench SET DATASET ...  1 warm-up round + 5 measured rounds; each round runs every version of SET
+                                     once (interleaved, fresh process each, sequential). DATASET is full or a
+                                     subset size. Writes logs/versions/DATASET/*, appends
+                                     results/versions_runs.csv, prints stage medians
+SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1024/512/256/128)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -22,12 +25,20 @@ def data(ds, ext):
     return f"{ROOT}/data/full.{ext}" if ds == "full" else f"{ROOT}/data/sub{ds}.{ext}"
 
 
-def versions(ds):
-    return [
-        ("V0",       [f"{BIN}/cuda-fast", str(K), str(P), data(ds, "txt")]),   # = R-TXT
-        ("R-STD-LL", [f"{BIN}/kc-gpu", "-s", "ll", str(K), str(P), data(ds, "fa")]),
-        ("S-BULK",   [f"{BIN}/kc-gpu", "-s", "pack", str(K), str(P), data(ds, "fa")]),
-    ]
+def v0(ds):
+    return ("V0", [f"{BIN}/cuda-fast", str(K), str(P), data(ds, "txt")])     # = R-TXT
+
+
+def kc_gpu(name, ds, *opts):
+    return (name, [f"{BIN}/kc-gpu", *opts, str(K), str(P), data(ds, "fa")])
+
+
+def versions(set_name, ds):
+    if set_name == "base":
+        return [v0(ds), kc_gpu("R-STD-LL", ds, "-s", "ll"), kc_gpu("S-BULK", ds, "-s", "pack")]
+    if set_name == "blocks":
+        return [kc_gpu(f"S-BULK-B{b}", ds, "-s", "pack", "-B", str(b)) for b in (1024, 512, 256, 128)]
+    sys.exit(f"unknown set {set_name}")
 
 
 def c1_hist(ds):
@@ -71,7 +82,7 @@ def exact_oracle(txt):
     return c
 
 
-def verify():
+def verify(set_name):
     d = f"{ROOT}/logs/versions/verify"
     os.makedirs(d, exist_ok=True)
     ok = True
@@ -83,7 +94,9 @@ def verify():
         for h in f:
             s = next(f).rstrip("\n")
             o.write(h + "".join(s[i:i + 60] + "\n" for i in range(0, len(s), 60)))
-    cases = versions(10240) + [(n + "-multiline", c[:-1] + [multi]) for n, c in versions(10240) if n != "V0"]
+    cases = versions(set_name, 10240)
+    if set_name == "base":
+        cases += [(n + "-multiline", c[:-1] + [multi]) for n, c in cases if n != "V0"]
     for name, cmd in cases:
         dump = f"{d}/{name}.sub10240.dump"
         with open(dump, "w") as sink:
@@ -97,7 +110,8 @@ def verify():
 
     # 2. full dataset: whole-table fingerprint must equal V0's, histogram must equal kc-c1's
     ref_h, ref_sum = c1_hist("full"), None
-    for name, cmd in versions("full"):
+    full = versions(set_name, "full")
+    for name, cmd in ([v0("full")] if full[0][0] != "V0" else []) + full:
         out = f"{d}/{name}.full.out"
         rc, fp = run_with_dump(cmd, out, None)
         ref_sum = ref_sum or fp
@@ -109,7 +123,7 @@ def verify():
     return 0 if ok else 1
 
 
-def bench(datasets):
+def bench(set_name, datasets):
     csv_path = f"{ROOT}/results/versions_runs.csv"
     new = not os.path.exists(csv_path)
     out = open(csv_path, "a", newline="")
@@ -122,8 +136,8 @@ def bench(datasets):
         os.makedirs(d, exist_ok=True)
         ref = c1_hist(ds)
         rows = {}
-        for name, cmd in versions(ds):
-            for run in range(RUNS + 1):              # run 0 = warm-up (logged, not in stats)
+        for run in range(RUNS + 1):                  # round 0 = warm-up (logged, not in stats)
+            for name, cmd in versions(set_name, ds):
                 so, se = f"{d}/{name}.run{run}.out", f"{d}/{name}.run{run}.err"
                 with open(so, "w") as fo, open(se, "w") as fe:
                     t0 = time.perf_counter()
@@ -133,21 +147,21 @@ def bench(datasets):
                 timing = m.group(1) if m else ""
                 match = int(hist(so) == ref)
                 w.writerow([date, ds, name, run, f"{wall:.6f}", rc, match, timing]); out.flush()
-                print(f"{ds:>8} {name:<10} run{run} {wall:8.4f}s rc={rc} match={match}", flush=True)
+                print(f"{ds:>8} {name:<13} run{run} {wall:8.4f}s rc={rc} match={match}", flush=True)
                 if run and rc == 0 and match:
                     t = dict(kv.split("=") for kv in timing.split())
                     rows.setdefault(name, []).append([wall] + [float(t[s]) for s in STAGES])
         print(f"\n{ds}: medians in ms over {RUNS} runs (valid runs only)")
-        print(f"{'version':<10} {'n':>2} {'wall':>8} " + " ".join(f"{s:>13}" for s in STAGES))
+        print(f"{'version':<13} {'n':>2} {'wall':>8} " + " ".join(f"{s:>13}" for s in STAGES))
         for name, rs in rows.items():
             med = [st.median(col) * 1000 for col in zip(*rs)]
-            print(f"{name:<10} {len(rs):>2} {med[0]:8.1f} " + " ".join(f"{v:13.1f}" for v in med[1:]))
+            print(f"{name:<13} {len(rs):>2} {med[0]:8.1f} " + " ".join(f"{v:13.1f}" for v in med[1:]))
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["verify"]:
-        sys.exit(verify())
-    elif sys.argv[1:2] == ["bench"] and len(sys.argv) > 2:
-        bench(sys.argv[2:])
+        sys.exit(verify(sys.argv[2] if len(sys.argv) > 2 else "base"))
+    elif sys.argv[1:2] == ["bench"] and len(sys.argv) > 3:
+        bench(sys.argv[2], sys.argv[3:])
     else:
         sys.exit(__doc__)
