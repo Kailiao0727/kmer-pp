@@ -1,0 +1,151 @@
+# 修訂版實驗結果：V0、R-STD-LL、S-BULK
+
+日期：2026-12-05。所有數字都是本機實測，原始 logs 在 `logs/versions/`，每次執行的紀錄在 `results/versions_runs.csv`。標「推估」的是根據實測數字推算，尚未實作驗證。
+
+前一份報告是 `REPORT.md`（2026-10-26）。本報告依修訂後的實驗設計（`kmer_baseline_and_experiment_revision.md`），先建立讀取標準 FASTA 的單執行緒 baseline，再進行平行化。
+
+## 1. 摘要
+
+- 新的單執行緒版本 **S-BULK**（直接把 reads 寫進連續 buffer，不用 linked list）在完整資料上只要 **0.959 s**，比 V0 的 1.459 s 快 **1.52 倍**。這段加速完全不涉及平行化。
+- linked list 是 host 端最大的成本。同一個 parser 下，拿掉 linked list 讓 host 準備時間從 528 ms 降到 229 ms。
+- 三個版本的 GPU 階段時間完全相同，正確性檢查全部通過，包括整張 hash table 的比對。
+- **瓶頸已經從 host 移到 GPU。** S-BULK 的 host 準備只剩 229 ms，GPU 端（H2D + 兩個 kernel）約 518 ms，count kernel（410 ms）是最大的單一階段。
+- 因此平行化的 speedup 應該以 S-BULK 為分母，而 host 端平行化（pipeline、多執行緒解析）的空間比原先預期小。
+
+## 2. 環境
+
+| 項目 | 內容 |
+|---|---|
+| CPU / GPU | AMD Ryzen 5 8500G（6C/12T）；NVIDIA GeForce RTX 4070 SUPER（sm_89，12 GB），同時驅動桌面，非獨佔 |
+| Driver | **580.196.07**（2026-12-05 系統自動更新後重開機；`REPORT.md` 的數字是在 580.178.04 下量的） |
+| 編譯 | `nvcc 12.3 -O3 --ptxas-options=-O3 -arch=sm_89`，與 V0 相同 |
+| 資料 | `data/full.fa`／`data/full.txt`：4,963,328 條 reads，皆為 100 bp、只含 ACGT、沒有 31 個連續 A 或 T（與 `REPORT.md` §8.2 相同） |
+| 參數 | k=31，p=27（2^27 slots，負載約 55%），每個 block 1024 threads |
+| 量測 | 每個版本暖機 1 次 + 5 次，每次都是新 process，依序執行。報告中位數與最小～最大值。輸入檔在暖機後已在 page cache 中 |
+
+## 3. 版本定義
+
+| ID | 程式 | 輸入 | host 資料結構 | 用途 |
+|---|---|---|---|---|
+| V0（R-TXT） | `patched/cuda-fast.cu` | 純文字，每行一條 read | linked list → 整理成連續陣列 | 原始實作的參考點（只加了正確性修補與計時） |
+| R-STD-LL | `src/kc-gpu.cu -s ll` | FASTA | linked list → 整理成連續陣列 | 對照組：保留 V0 的資料結構，改用新的 parser |
+| S-BULK | `src/kc-gpu.cu -s pack` | FASTA | 直接寫入一個連續 buffer | **單執行緒 baseline**，之後平行化版本的比較基準 |
+
+`src/kc-gpu.cu` 的 GPU 端（hash function、insert、兩個 kernel、launch 設定、table 大小）照搬 V0。唯一的差別是 count kernel 改成用參數傳入 read 數與長度，而不是從共用的 `HashTable` 讀取，之後分批處理時需要這個改動。
+
+R-STD-LL 和 S-BULK 用同一個 parser（`parse_range`）：用 `mmap` 讀檔，依 byte range 解析，每一行用 `memchr` 找換行。兩者只差在 parser 把 bases 交給 linked list 還是連續 buffer。parser 已經支援從任意 byte 位置開始，之後的多執行緒版本會直接沿用。
+
+## 4. 正確性
+
+用 `scripts/versions.py verify` 檢查，全部通過。
+
+| 檢查 | 方法 | 結果 |
+|---|---|---|
+| 小資料精確比對 | 10,240 reads，獨立的 Python oracle 逐一比對每個 canonical k-mer 的 count | 三個版本都和 oracle 完全一致：658,356 個 keys，wrong=0，沒有重複 key |
+| 多行 FASTA | 同一批 reads 改成每行 60 bases 的多行格式 | R-STD-LL、S-BULK 都和 oracle 完全一致 |
+| 完整資料整張表 | `tools/dumpsum` 對整張 hash table 算與 slot 位置無關的指紋（keys 數、count 總和、64-bit hash 的和與 xor） | 三個版本指紋相同：73,601,803 個 keys，總數 347,432,960（= 4,963,328 × 70） |
+| 完整資料直方圖 | 和 kc-c1 的輸出比對 | 三個版本都相同 |
+| parser 輸出 | `-w` 模式把整理好的 reads 寫出，不呼叫 CUDA | `full.fa` 的輸出和 V0 讀的 `full.txt` 逐 byte 相同；多行、CRLF、記錄間空行、檔尾沒有換行也都相同；長度不是 100 的 read 會報錯結束，不會被截斷 |
+
+## 5. 效能結果（完整資料，4,963,328 reads）
+
+中位數，單位 ms：
+
+| 版本 | wall | 最小～最大 | host_read | cuda_init | alloc | h2d | count kernel | hist kernel | cleanup | 程式內合計 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| V0 | **1458.6** | 1438–1459 | 663.7 | 112.4 | 3.7 | 74.6 | 409.6 | 33.5 | 72.6 | 1376.2 |
+| R-STD-LL | **1333.0** | 1321–1343 | 528.2 | 112.9 | 3.7 | 74.6 | 410.0 | 33.6 | 86.8 | 1250.4 |
+| S-BULK | **958.9** | 956–965 | 228.8 | 114.0 | 3.7 | 74.5 | 410.0 | 33.6 | 41.4 | 908.7 |
+
+- `host_read`：開檔、解析、建立 host 端資料結構，直到 reads 變成連續陣列為止
+- `cleanup`：釋放 GPU 與 host 記憶體
+- wall 減去程式內合計（約 50～80 ms）是 process 啟動、載入 CUDA library 與結束的開銷
+
+Speedup（wall 中位數比值）：
+
+| 比較 | 改變的因素 | Speedup |
+|---|---|---|
+| V0 → R-STD-LL | 輸入格式與讀檔方式（`getline` → `mmap` + `memchr`），資料結構不變 | 1.09× |
+| R-STD-LL → S-BULK | 只拿掉 linked list，parser 相同 | **1.39×** |
+| V0 → S-BULK | 兩者合計 | **1.52×** |
+
+S-BULK 的時間分布：host 準備 24%，GPU 端（H2D + 兩個 kernel）54%，其中 count kernel 佔 43%。
+
+## 6. 分析
+
+### 6.1 linked list 是 host 端主要成本（實測）
+
+R-STD-LL 和 S-BULK 的差別只有資料結構。拿掉 linked list 後，host 準備少了 299 ms，cleanup 少了 45 ms。linked list 的成本來自三處：
+
+1. 每條 read 兩次 `malloc`（node 和 sequence），全部約 1000 萬次配置
+2. 解析完後走過 500 萬個分散的 node，把每條 read 再複製一次到連續陣列
+3. 結束時再釋放這 1000 萬個配置
+
+S-BULK 的 buffer 一開始就配置成檔案大小，因為 sequence bytes 不可能超過檔案大小，所以不需要 realloc。多配置的約 200 MB 從來沒有被寫入，作業系統不會真的分配這些記憶體。
+
+### 6.2 FASTA 版本比 V0 快，原因是讀檔方式而不是格式（推測）
+
+FASTA 檔其實比較大（708 MB 對 501 MB），因為每條 read 多了約 40 bytes 的 header。V0 和 R-STD-LL 都用 linked list，差別在讀檔：V0 每條 read 經過 `getline`、`strcspn`、三次 `strlen` 和 `strcpy`，大約掃過資料 6 次，還有 stdio 的緩衝與鎖。新的 parser 每行只做一次 `memchr` 和一次 `memcpy`。這是根據程式碼推測，還沒有用新 parser 讀純文字檔來直接驗證。
+
+### 6.3 新 parser 比 kseq 快（實測，但條件不完全相同）
+
+`REPORT.md` §8.4 用 kseq 單執行緒解析 `full.fa` 要 432 ms（只解析），解析加複製要 619 ms。新 parser 解析加寫入連續 buffer 只要 229 ms。注意兩者的量測範圍不完全相同：kseq 的數字是獨立程式的 wall time，229 ms 是程式內的階段時間；而且 kseq 是在舊 driver 和開機狀態下量的。所以 §8.4 的 0.62 s 不應再當作 host 準備時間的估計。
+
+### 6.4 瓶頸移到 GPU（實測）
+
+在 V0 中，host 準備（664 ms）比 GPU 端（518 ms）大。在 S-BULK 中正好相反：host 準備 229 ms，GPU 端 518 ms。count kernel 本身（410 ms）是 S-BULK 最大的單一階段。
+
+### 6.5 平行化還剩多少空間（推估，尚未實作）
+
+以 S-BULK 為基準：
+
+| 做法 | 能處理的部分 | 推估 wall | 相對 S-BULK |
+|---|---|---|---|
+| CPU–GPU pipeline（S-PIPE） | 最多把 229 ms 的 host 準備藏在 GPU 工作後面 | 約 0.73 s（理想情況） | 約 1.3× |
+| 多執行緒解析（P-BULK，4 執行緒） | 縮短 229 ms | 約 0.80～0.85 s | 約 1.1～1.2× |
+| 兩者合併（P-PIPE） | pipeline 後 host 已被藏住，GPU 端是下限 | 不會比 S-PIPE 快多少 | 約 1.3× |
+| count kernel 調整（block size 等） | 410 ms 的 kernel | 未知，需要實測 | — |
+
+這些推估忽略了分批的額外成本（填滿與排空 pipeline、多次 kernel launch、pinned memory 配置），實際數字可能更差。
+
+## 7. 對專題的影響（建議，尚待組內決定）
+
+1. **平行化 speedup 以 S-BULK 為分母。** 以 V0 為分母，會把拿掉 linked list 的 1.52 倍也算成平行化的成果。V0 → S-BULK 在報告中定位為「建立合理的 baseline」，不是專題的平行化成果。V0 保留為原始實作的參考點。
+2. **把 kernel 調整從延伸目標提升為主要項目。** host 端平行化的上限約 1.3 倍。count kernel 是新的最大瓶頸，而 `REPORT.md` §8.3 顯示它受記憶體延遲限制、occupancy 上限只有 66.7%。block size sweep 成本很低，可以先做。
+3. **專題主軸改為「瓶頸的轉移」**：移除 host 端的序列開銷後，瓶頸移到 GPU；pipeline 把剩下的 host 時間藏起來；kernel 調整處理新的瓶頸。
+4. **CPU 比較變公平了。** S-BULK 和 kc-c4 讀同一份未壓縮 FASTA，不再有格式轉換的問題。不過 kc-c4 的數字（2.434 s，`-t 12`）是在舊 driver 與舊開機狀態下量的，引用比值前應該在相同條件下重測。
+5. **proposal 中的 0.8～0.9 s 目標已經被單執行緒的 S-BULK 超過**，不應再當作平行化的目標。
+
+## 8. 限制與注意事項
+
+- **與 `REPORT.md` 的數字不能直接混用。** V0 在完整資料上的 wall time 從 1.519 s（10 月，580.178.04，3 次）變成 1.459 s（本次，580.196.07，5 次），host_read 從 712 ms 變成 664 ms。原因可能是 driver、重開機後的系統狀態或量測次數不同，沒有進一步分析。本報告所有版本都在同一次執行中量測，彼此可以比較。
+- **輸入限制：** 固定長度 100 bp、只含 ACGT、排除會產生 canonical key 0 的 reads（key 0 是 hash table 的空位標記）、只支援未壓縮 FASTA。parser 會檢查 read 長度，不符時報錯結束。
+- **page cache：** 所有量測都在輸入檔已在 page cache 的狀態下進行，不包含從磁碟冷讀取的時間。
+- **記憶體用量尚未量測。** S-BULK 的 host buffer 配置成檔案大小（708 MB），實際使用約 496 MB。
+- GPU 同時驅動桌面，不是獨佔使用。
+
+## 9. 重現方式
+
+```bash
+cd ~/kmer-bench
+/usr/local/cuda-12.3/bin/nvcc -O3 --ptxas-options=-O3 -arch=sm_89 -o bin/kc-gpu src/kc-gpu.cu
+gcc -O2 -Wall -o bin/dumpsum tools/dumpsum.c
+python3 scripts/versions.py verify       # 正確性檢查
+python3 scripts/versions.py bench full   # 效能量測
+```
+
+相關檔案：
+
+- `src/kc-gpu.cu`：R-STD-LL 與 S-BULK 共用的程式
+- `tools/dumpsum.c`：整張 hash table 的指紋，透過 pipe 讀取，不寫入磁碟
+- `scripts/versions.py`：正確性檢查與效能量測
+- `logs/versions/verify/`、`logs/versions/full/`：原始輸出
+- `results/versions_runs.csv`：每次執行的 wall time 與階段時間
+- Git：`~/kmer-bench` 的 tag `v0-baseline` 是凍結的 V0
+
+## 10. 下一步
+
+1. 在 S-BULK 上做 block size sweep（128／256／512／1024），確認 count kernel 有沒有容易取得的加速空間。
+2. 實作 S-BATCH（分批，每批之後同步）和 S-PIPE（pinned 雙 buffer、兩個 streams、真正重疊），並用 Nsight Systems 確認確實有重疊。
+3. 在相同條件下重測 kc-c1 和 kc-c4，作為 CPU 參考。
+4. 視 S-PIPE 的結果決定 P-BULK／P-PIPE 是否值得投入。
