@@ -4,12 +4,12 @@
 #SBATCH -w cmpt046
 #SBATCH -c 6
 #SBATCH --gres=gpu:1
-#SBATCH -t 01:00:00
+#SBATCH -t 00:30:00
 #SBATCH -o kmer-bench-%j.log
 # Partition, node and GPU request were checked with a test job on cmpt046 (2026-12-07). srun from the
 # login node failed there ("Communication connection failure"), so submit with sbatch, FROM THE REPO
 # DIRECTORY (the job cds to $SLURM_SUBMIT_DIR). If -t is above the partition limit, the job stays pending
-# with reason PartitionTimeLimit: check with  sinfo -p class_nodes -o "%P %l".
+# with reason PartitionTimeLimit. The QOS pp_qos allows at most 30 min per job (sacctmgr show qos).
 #
 # Runs the experiment stages in the order given, all inside one allocation:
 #   sbatch cluster/suite.sh probe build verify base layout workers init pipe
