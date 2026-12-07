@@ -28,7 +28,8 @@ def gpu_peak(pid_box, stop, out):
 
 
 def main(set_name, ds):
-    path = f"{V.ROOT}/results/memory.csv"
+    os.makedirs(f"{V.OUT}/results", exist_ok=True)
+    path = f"{V.OUT}/results/memory.csv"
     new = not os.path.exists(path)
     with open(path, "a", newline="") as f:
         w = csv.writer(f)

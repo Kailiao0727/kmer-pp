@@ -19,6 +19,16 @@ SETS: base (V0, R-STD-LL, S-BULK), blocks (S-BULK with count-kernel block size 1
       pool (S-PIPE-64K-S2 with 4/8/16/80 host buffers: does back-pressure on the parser cost time?),
       final (Phase 6 ablation chain V0 -> ... -> P-PIPE-2-AOS, plus the CPU references kc-c1 and kc-c4;
              verify skips the CPU programs, whose histograms bench still checks against kc-c1's)
+
+Environment (defaults reproduce the RTX 4070 SUPER / Ryzen 5 8500G runs exactly):
+  KC_THREADS  thread counts swept by workers/ppipe, comma-separated (default 1,2,4,6,12). The largest one
+              replaces "12" and half of it replaces "6" in the combo/init/final sets (e.g. 1,2,3,6 on a
+              6-CPU Slurm allocation gives P-BULK-6-AOS and kc-c4-t6)
+  KC_DATA     directory with full.{fa,txt} and subN.{fa,txt} (default: repo data/; on a cluster use node-local disk)
+  KC_OUT      where logs/versions/, results/ and the kc-c1 reference histograms (ref/) go (default: repo root)
+  PIPE_B, PIPE_S        batch reads / streams of the ppipe and final sets (default 65536 / 2)
+  FINAL_BULK_T          workers of the best non-batched version in final (default 4: P-BULK-4-H-AOS-I)
+  FINAL_PIPE_T          parsers of the final pipelined version (default 2: P-PIPE-2-AOS)
 """
 import csv, os, re, statistics as st, subprocess, sys, time
 
@@ -28,13 +38,17 @@ from race import compare  # dump file vs expected key->count dict
 
 K, P, RUNS = 31, 27, 5
 BIN = f"{ROOT}/bin"
+OUT = os.environ.get("KC_OUT", ROOT)
+THREADS = [int(t) for t in os.environ.get("KC_THREADS", "1,2,4,6,12").split(",")]
+TMAX, THALF = max(THREADS), max(THREADS) // 2
 STAGES = ["host_read", "parse_busy", "cuda_init", "alloc", "h2d", "count_kernel", "pipeline", "hist_kernel", "d2h", "cleanup",
           "total_in_prog"]  # batched versions report `pipeline` instead of h2d + count_kernel, and
                             # `parse_busy` (parsing without the waits for a free buffer)
 
 
 def data(ds, ext):
-    return f"{ROOT}/data/full.{ext}" if ds == "full" else f"{ROOT}/data/sub{ds}.{ext}"
+    d = os.environ.get("KC_DATA", f"{ROOT}/data")
+    return f"{d}/full.{ext}" if ds == "full" else f"{d}/sub{ds}.{ext}"
 
 
 def v0(ds):
@@ -54,20 +68,20 @@ def versions(set_name, ds):
         return [kc_gpu("S-BULK", ds, "-s", "pack", "-L", "soa"), kc_gpu("S-BULK-AOS", ds, "-s", "pack", "-L", "aos")]
     if set_name == "workers":
         vs = [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-H", ds, "-s", "pack", "-H")]
-        for t in (1, 2, 4, 6, 12):
+        for t in THREADS:
             vs += [kc_gpu(f"P-BULK-{t}", ds, "-t", str(t)), kc_gpu(f"P-BULK-{t}-H", ds, "-t", str(t), "-H")]
-        return vs + [kc_gpu(f"P-BULK-{t}-G", ds, "-t", str(t), "-g") for t in (6, 12)]
+        return vs + [kc_gpu(f"P-BULK-{t}-G", ds, "-t", str(t), "-g") for t in (THALF, TMAX)]
     if set_name == "combo":
         return [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-AOS", ds, "-s", "pack", "-L", "aos"),
-                kc_gpu("P-BULK-6-H", ds, "-t", "6", "-H"), kc_gpu("P-BULK-12", ds, "-t", "12"),
-                kc_gpu("P-BULK-6-H-AOS", ds, "-t", "6", "-H", "-L", "aos"),
-                kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos")]
+                kc_gpu(f"P-BULK-{THALF}-H", ds, "-t", str(THALF), "-H"), kc_gpu(f"P-BULK-{TMAX}", ds, "-t", str(TMAX)),
+                kc_gpu(f"P-BULK-{THALF}-H-AOS", ds, "-t", str(THALF), "-H", "-L", "aos"),
+                kc_gpu(f"P-BULK-{TMAX}-AOS", ds, "-t", str(TMAX), "-L", "aos")]
     if set_name == "init":
         return [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-I", ds, "-s", "pack", "-I"),
                 kc_gpu("S-BULK-AOS-I", ds, "-s", "pack", "-L", "aos", "-I"),
-                kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos"),
-                kc_gpu("P-BULK-12-AOS-I", ds, "-t", "12", "-L", "aos", "-I"),
-                kc_gpu("P-BULK-6-H-AOS-I", ds, "-t", "6", "-H", "-L", "aos", "-I"),
+                kc_gpu(f"P-BULK-{TMAX}-AOS", ds, "-t", str(TMAX), "-L", "aos"),
+                kc_gpu(f"P-BULK-{TMAX}-AOS-I", ds, "-t", str(TMAX), "-L", "aos", "-I"),
+                kc_gpu(f"P-BULK-{THALF}-H-AOS-I", ds, "-t", str(THALF), "-H", "-L", "aos", "-I"),
                 kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I")]
     if set_name == "pipe":
         vs = [kc_gpu("S-BULK", ds, "-s", "pack"), kc_gpu("S-BULK-I", ds, "-s", "pack", "-I")]
@@ -80,24 +94,28 @@ def versions(set_name, ds):
         vs = [kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I")]
         for lay in ("soa", "aos"):
             sfx = "-AOS" if lay == "aos" else ""
-            vs += [kc_gpu(f"P-PIPE-{t}{sfx}", ds, "-b", b, "-S", n, "-t", str(t), "-L", lay) for t in (1, 2, 4, 6, 12)]
+            vs += [kc_gpu(f"P-PIPE-{t}{sfx}", ds, "-b", b, "-S", n, "-t", str(t), "-L", lay) for t in THREADS]
         return vs
     if set_name == "pool":
         return [kc_gpu(f"S-PIPE-64K-S2-N{n}", ds, "-b", "65536", "-S", "2", "-N", str(n)) for n in (4, 8, 16, 80)]
     if set_name == "final":
-        pipe = ["-b", "65536", "-S", "2"]
+        pipe = ["-b", os.environ.get("PIPE_B", "65536"), "-S", os.environ.get("PIPE_S", "2")]
+        bt, pt = os.environ.get("FINAL_BULK_T", "4"), os.environ.get("FINAL_PIPE_T", "2")
         return [v0(ds), kc_gpu("R-STD-LL", ds, "-s", "ll"), kc_gpu("S-BULK", ds, "-s", "pack"),
-                kc_gpu("S-BULK-AOS", ds, "-L", "aos"), kc_gpu("P-BULK-12-AOS", ds, "-t", "12", "-L", "aos"),
-                kc_gpu("P-BULK-4-H-AOS-I", ds, "-t", "4", "-H", "-L", "aos", "-I"),
+                kc_gpu("S-BULK-AOS", ds, "-L", "aos"), kc_gpu(f"P-BULK-{TMAX}-AOS", ds, "-t", str(TMAX), "-L", "aos"),
+                kc_gpu(f"P-BULK-{bt}-H-AOS-I", ds, "-t", bt, "-H", "-L", "aos", "-I"),
                 kc_gpu("S-PIPE", ds, *pipe), kc_gpu("S-PIPE-AOS", ds, *pipe, "-L", "aos"),
-                kc_gpu("P-PIPE-2-AOS", ds, *pipe, "-t", "2", "-L", "aos"),
+                kc_gpu(f"P-PIPE-{pt}-AOS", ds, *pipe, "-t", pt, "-L", "aos"),
                 ("kc-c1", [f"{BIN}/kc-c1", "-k", str(K), data(ds, "fa")]),
                 ("kc-c4-t4", [f"{BIN}/kc-c4", "-t", "4", "-k", str(K), data(ds, "fa")]),
-                ("kc-c4-t12", [f"{BIN}/kc-c4", "-t", "12", "-k", str(K), data(ds, "fa")])]
+                (f"kc-c4-t{TMAX}", [f"{BIN}/kc-c4", "-t", str(TMAX), "-k", str(K), data(ds, "fa")])]
     sys.exit(f"unknown set {set_name}")
 
 
 def c1_hist(ds):
+    ref = f"{OUT}/ref/kc-c1.{ds}.out"               # written by cluster/build.sh on a new machine
+    if os.path.exists(ref):
+        return hist(ref)
     path = f"{ROOT}/logs/full/kc-c1.run1.out" if ds == "full" else f"{ROOT}/logs/bench/{ds}/kc-c1.run1.out"
     return hist(path)
 
@@ -139,7 +157,7 @@ def exact_oracle(txt):
 
 
 def verify(set_name):
-    d = f"{ROOT}/logs/versions/verify"
+    d = f"{OUT}/logs/versions/verify"
     os.makedirs(d, exist_ok=True)
     ok = True
 
@@ -180,7 +198,8 @@ def verify(set_name):
 
 
 def bench(set_name, datasets):
-    csv_path = f"{ROOT}/results/versions_runs.csv"
+    os.makedirs(f"{OUT}/results", exist_ok=True)
+    csv_path = f"{OUT}/results/versions_runs.csv"
     new = not os.path.exists(csv_path)
     out = open(csv_path, "a", newline="")
     w = csv.writer(out)
@@ -188,7 +207,7 @@ def bench(set_name, datasets):
         w.writerow(["date", "dataset", "version", "run", "wall_s", "exit", "hist_matches_c1", "timing"])
     date = time.strftime("%Y-%m-%d %H:%M")
     for ds in datasets:
-        d = f"{ROOT}/logs/versions/{ds}"
+        d = f"{OUT}/logs/versions/{ds}"
         os.makedirs(d, exist_ok=True)
         ref = c1_hist(ds)
         rows = {}
