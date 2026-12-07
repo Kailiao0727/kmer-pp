@@ -1,12 +1,15 @@
 #!/bin/bash
 #SBATCH -J kmer-bench
+#SBATCH -p class_nodes
+#SBATCH -w cmpt046
 #SBATCH -c 6
 #SBATCH --gres=gpu:1
-#SBATCH -w cmpt046
 #SBATCH -t 01:00:00
 #SBATCH -o kmer-bench-%j.log
-# (The #SBATCH lines above are guesses: check partition / GPU syntax / time limit against the course's
-#  instructions. They are ignored when the script is started with bash, srun or the course's `run`.)
+# Partition, node and GPU request were checked with a test job on cmpt046 (2026-12-07). srun from the
+# login node failed there ("Communication connection failure"), so submit with sbatch, FROM THE REPO
+# DIRECTORY (the job cds to $SLURM_SUBMIT_DIR). If -t is above the partition limit, the job stays pending
+# with reason PartitionTimeLimit: check with  sinfo -p class_nodes -o "%P %l".
 #
 # Runs the experiment stages in the order given, all inside one allocation:
 #   sbatch cluster/suite.sh probe build verify base layout workers init pipe
@@ -66,7 +69,7 @@ stage() {
   esac
 }
 
-[ $# -gt 0 ] || { sed -n '10,17p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n "/^# Runs/,/^# Output/p" "$0"; exit 1; }
 for s in "$@"; do
   echo "##### $s  $(date -Is)  host=$(hostname -s)"
   t0=$SECONDS

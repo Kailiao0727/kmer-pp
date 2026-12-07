@@ -28,8 +28,10 @@ mkdir kmer-bench && tar xzf kmer-bench-cluster.tar.gz -C kmer-bench && cd kmer-b
 ## 3. 執行順序
 
 `cluster/suite.sh STAGE ...` 依序執行各 stage，全部在同一次資源配置裡完成。
-可以用 `sbatch cluster/suite.sh ...` 送出（開頭的 `#SBATCH` 設定是猜的，請依課程說明修改），
-或用課程提供的 `run -c 6 -- cluster/suite.sh ...`。**不要在登入節點跑。**
+在 `kmer-bench/` 目錄裡用 `sbatch cluster/suite.sh ...` 送出，輸出寫到 `kmer-bench-<jobid>.log`。
+開頭的 `#SBATCH` 已設定為 `-p class_nodes -w cmpt046 -c 6 --gres=gpu:1`，用測試 job 確認過可以執行。
+不要用 `srun`：從登入節點執行時會出現 `Communication connection failure`。也不要在登入節點上直接跑。
+用 `squeue -u $USER` 看 job 狀態，`PD` 代表排隊中，`R` 代表執行中。
 
 1. `probe build verify`：記錄環境（`env.txt`）、編譯、正確性驗證。先看 `env.txt`：
    - 6 個 CPU 是 6 個實體核心，還是 3 核 × 2 超執行緒
@@ -43,7 +45,7 @@ mkdir kmer-bench && tar xzf kmer-bench-cluster.tar.gz -C kmer-bench && cd kmer-b
 4. `PIPE_B=… PIPE_S=… FINAL_BULK_T=… FINAL_PIPE_T=… cluster/suite.sh final memory nsys ncu`：最終比較、記憶體、overlap、kernel 指標。
 5. 把整個 `out-cmpt046/` 帶回來。各 stage 的完整輸出在 `out-cmpt046/console/`。
 
-在開發機器上量到的 stage 時間：build 25 s、verify（只有 final set）106 s、layout 10 s、nsys 13 s、ncu 17 s。
+在開發機器上量到的 stage 時間（cmpt046 上預期較長）：build 25 s、verify（只有 final set）106 s、layout 10 s、nsys 13 s、ncu 17 s。
 其他 stage 沒有在這個腳本下計時。新機器的 GPU 和 CPU 都比較慢，時間會更長。
 
 註：`sources/` 解壓後是唯讀的（刻意保持上游程式不被修改）。要刪除整個目錄時，先執行 `chmod -R u+w kmer-bench`。
