@@ -3,7 +3,7 @@
 
   memory.py SET DATASET
 
-Host: peak resident set size from /usr/bin/time (%M). It includes the pages of the mmap'd input file
+Host: peak resident set size of the program (ru_maxrss from wait4, the same number /usr/bin/time %M reports). It includes the pages of the mmap'd input file
 that the program touched (file-backed, shared with the page cache), so it is not only private memory.
 GPU: largest `used_memory` that nvidia-smi reports for the process, polled while it runs. The
 polling interval is ~20-50 ms (the nvidia-smi call itself), so short-lived peaks can be missed.
@@ -39,18 +39,16 @@ def main(set_name, ds):
             pid_box, stop, out = set(), threading.Event(), []
             t = threading.Thread(target=gpu_peak, args=(pid_box, stop, out))
             t.start()
-            p = subprocess.Popen(["/usr/bin/time", "-f", "MAXRSS %M"] + cmd, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.PIPE, text=True)
-            time.sleep(0.01)
-            # /usr/bin/time forks the program: watch its children too
-            kids = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()
-            pid_box.update(int(k) for k in kids)
-            err = p.communicate()[1]
+            # no /usr/bin/time (not installed on every node): wait4 gives this child's own rusage
+            p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pid_box.add(p.pid)
+            _, status, ru = os.wait4(p.pid, 0)
+            p.returncode = rc = os.waitstatus_to_exitcode(status)
             stop.set(); t.join()
-            rss = next(int(l.split()[1]) for l in err.splitlines() if l.startswith("MAXRSS"))
-            row = [time.strftime("%Y-%m-%d %H:%M"), ds, name, f"{rss / 1024:.0f}", out[0], p.returncode]
+            rss = ru.ru_maxrss                                   # KiB on Linux
+            row = [time.strftime("%Y-%m-%d %H:%M"), ds, name, f"{rss / 1024:.0f}", out[0], rc]
             w.writerow(row); f.flush()
-            print(f"{ds:>8} {name:<18} host {rss / 1024:7.0f} MiB  gpu {out[0]:6d} MiB  rc={p.returncode}", flush=True)
+            print(f"{ds:>8} {name:<18} host {rss / 1024:7.0f} MiB  gpu {out[0]:6d} MiB  rc={rc}", flush=True)
 
 
 if __name__ == "__main__":

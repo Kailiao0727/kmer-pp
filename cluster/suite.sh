@@ -24,6 +24,10 @@ source cluster/env.sh
 export PIPE_B PIPE_S FINAL_PIPE_T
 mkdir -p "$KC_OUT"
 CON="$KC_OUT/console"; mkdir -p "$CON"
+# KC_DATA on node-local disk: copy the datasets there from data/ if they are not there yet (data/ may be NFS)
+if [ ! -f "$KC_DATA/full.fa" ] && [ -f data/full.fa ] && [ "$(realpath -m "$KC_DATA")" != "$(realpath data)" ]; then
+  mkdir -p "$KC_DATA" && cp data/full.fa data/full.txt data/sub*.fa data/sub*.txt "$KC_DATA/" && echo "copied datasets to $KC_DATA"
+fi
 V="python3 scripts/versions.py"
 : "${SETS_VERIFY:=base layout workers init pipe ppipe final}"
 FA="$KC_DATA/full.fa"
@@ -71,7 +75,8 @@ stage() {
 
 [ $# -gt 0 ] || { sed -n "/^# Runs/,/^# Output/p" "$0"; exit 1; }
 for s in "$@"; do
-  echo "##### $s  $(date -Is)  host=$(hostname -s)"
+  echo "##### $s  $(date -Is)  host=$(hostname -s)  data=$KC_DATA"
+  squeue -w "$(hostname -s)" -h -o "#####   job on node: %i %u cpus=%C %b" 2>/dev/null
   t0=$SECONDS
   stage "$s" 2>&1 | tee "$CON/$s.log"
   echo "##### $s done in $((SECONDS - t0)) s"
