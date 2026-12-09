@@ -1,0 +1,129 @@
+    full S-BULK        run0   1.0904s rc=0 match=1
+    full S-BULK-I      run0   0.9962s rc=0 match=1
+    full S-BATCH-16K   run0   1.1385s rc=0 match=1
+    full S-PIPE-16K-S1 run0   1.0571s rc=0 match=1
+    full S-PIPE-16K-S2 run0   0.8934s rc=0 match=1
+    full S-PIPE-16K-S4 run0   0.8690s rc=0 match=1
+    full S-BATCH-64K   run0   1.1018s rc=0 match=1
+    full S-PIPE-64K-S1 run0   0.9857s rc=0 match=1
+    full S-PIPE-64K-S2 run0   0.8688s rc=0 match=1
+    full S-PIPE-64K-S4 run0   0.8716s rc=0 match=1
+    full S-BATCH-256K  run0   1.0738s rc=0 match=1
+    full S-PIPE-256K-S1 run0   0.9550s rc=0 match=1
+    full S-PIPE-256K-S2 run0   0.8742s rc=0 match=1
+    full S-PIPE-256K-S4 run0   0.8819s rc=0 match=1
+    full S-BATCH-1M    run0   1.0352s rc=0 match=1
+    full S-PIPE-1M-S1  run0   0.9507s rc=0 match=1
+    full S-PIPE-1M-S2  run0   0.9047s rc=0 match=1
+    full S-PIPE-1M-S4  run0   0.9004s rc=0 match=1
+    full S-BULK        run1   1.0863s rc=0 match=1
+    full S-BULK-I      run1   0.9899s rc=0 match=1
+    full S-BATCH-16K   run1   1.1378s rc=0 match=1
+    full S-PIPE-16K-S1 run1   1.1138s rc=0 match=1
+    full S-PIPE-16K-S2 run1   0.8954s rc=0 match=1
+    full S-PIPE-16K-S4 run1   0.8682s rc=0 match=1
+    full S-BATCH-64K   run1   1.1029s rc=0 match=1
+    full S-PIPE-64K-S1 run1   1.0011s rc=0 match=1
+    full S-PIPE-64K-S2 run1   0.8693s rc=0 match=1
+    full S-PIPE-64K-S4 run1   0.8711s rc=0 match=1
+    full S-BATCH-256K  run1   1.0728s rc=0 match=1
+    full S-PIPE-256K-S1 run1   0.9569s rc=0 match=1
+    full S-PIPE-256K-S2 run1   0.8734s rc=0 match=1
+    full S-PIPE-256K-S4 run1   0.8777s rc=0 match=1
+    full S-BATCH-1M    run1   1.0469s rc=0 match=1
+    full S-PIPE-1M-S1  run1   0.9532s rc=0 match=1
+    full S-PIPE-1M-S2  run1   0.9008s rc=0 match=1
+    full S-PIPE-1M-S4  run1   0.9024s rc=0 match=1
+    full S-BULK        run2   1.1023s rc=0 match=1
+    full S-BULK-I      run2   0.9915s rc=0 match=1
+    full S-BATCH-16K   run2   1.1438s rc=0 match=1
+    full S-PIPE-16K-S1 run2   1.0961s rc=0 match=1
+    full S-PIPE-16K-S2 run2   0.8928s rc=0 match=1
+    full S-PIPE-16K-S4 run2   0.8752s rc=0 match=1
+    full S-BATCH-64K   run2   1.1033s rc=0 match=1
+    full S-PIPE-64K-S1 run2   0.9923s rc=0 match=1
+    full S-PIPE-64K-S2 run2   0.8686s rc=0 match=1
+    full S-PIPE-64K-S4 run2   0.8687s rc=0 match=1
+    full S-BATCH-256K  run2   1.0677s rc=0 match=1
+    full S-PIPE-256K-S1 run2   0.9521s rc=0 match=1
+    full S-PIPE-256K-S2 run2   0.8711s rc=0 match=1
+    full S-PIPE-256K-S4 run2   0.8841s rc=0 match=1
+    full S-BATCH-1M    run2   1.0428s rc=0 match=1
+    full S-PIPE-1M-S1  run2   0.9562s rc=0 match=1
+    full S-PIPE-1M-S2  run2   0.8983s rc=0 match=1
+    full S-PIPE-1M-S4  run2   0.9026s rc=0 match=1
+    full S-BULK        run3   1.0909s rc=0 match=1
+    full S-BULK-I      run3   0.9914s rc=0 match=1
+    full S-BATCH-16K   run3   1.1265s rc=0 match=1
+    full S-PIPE-16K-S1 run3   1.0600s rc=0 match=1
+    full S-PIPE-16K-S2 run3   0.8954s rc=0 match=1
+    full S-PIPE-16K-S4 run3   0.8669s rc=0 match=1
+    full S-BATCH-64K   run3   1.0909s rc=0 match=1
+    full S-PIPE-64K-S1 run3   0.9888s rc=0 match=1
+    full S-PIPE-64K-S2 run3   0.8748s rc=0 match=1
+    full S-PIPE-64K-S4 run3   0.8692s rc=0 match=1
+    full S-BATCH-256K  run3   1.0601s rc=0 match=1
+    full S-PIPE-256K-S1 run3   0.9560s rc=0 match=1
+    full S-PIPE-256K-S2 run3   0.8734s rc=0 match=1
+    full S-PIPE-256K-S4 run3   0.8815s rc=0 match=1
+    full S-BATCH-1M    run3   1.0438s rc=0 match=1
+    full S-PIPE-1M-S1  run3   0.9507s rc=0 match=1
+    full S-PIPE-1M-S2  run3   0.9005s rc=0 match=1
+    full S-PIPE-1M-S4  run3   0.9024s rc=0 match=1
+    full S-BULK        run4   1.0860s rc=0 match=1
+    full S-BULK-I      run4   0.9952s rc=0 match=1
+    full S-BATCH-16K   run4   1.1414s rc=0 match=1
+    full S-PIPE-16K-S1 run4   1.0916s rc=0 match=1
+    full S-PIPE-16K-S2 run4   0.8936s rc=0 match=1
+    full S-PIPE-16K-S4 run4   0.8750s rc=0 match=1
+    full S-BATCH-64K   run4   1.0887s rc=0 match=1
+    full S-PIPE-64K-S1 run4   0.9849s rc=0 match=1
+    full S-PIPE-64K-S2 run4   0.8754s rc=0 match=1
+    full S-PIPE-64K-S4 run4   0.8695s rc=0 match=1
+    full S-BATCH-256K  run4   1.0735s rc=0 match=1
+    full S-PIPE-256K-S1 run4   0.9517s rc=0 match=1
+    full S-PIPE-256K-S2 run4   0.8722s rc=0 match=1
+    full S-PIPE-256K-S4 run4   0.8826s rc=0 match=1
+    full S-BATCH-1M    run4   1.0415s rc=0 match=1
+    full S-PIPE-1M-S1  run4   0.9491s rc=0 match=1
+    full S-PIPE-1M-S2  run4   0.9042s rc=0 match=1
+    full S-PIPE-1M-S4  run4   0.9007s rc=0 match=1
+    full S-BULK        run5   1.0906s rc=0 match=1
+    full S-BULK-I      run5   0.9932s rc=0 match=1
+    full S-BATCH-16K   run5   1.1441s rc=0 match=1
+    full S-PIPE-16K-S1 run5   1.0890s rc=0 match=1
+    full S-PIPE-16K-S2 run5   0.8914s rc=0 match=1
+    full S-PIPE-16K-S4 run5   0.8675s rc=0 match=1
+    full S-BATCH-64K   run5   1.0997s rc=0 match=1
+    full S-PIPE-64K-S1 run5   1.0015s rc=0 match=1
+    full S-PIPE-64K-S2 run5   0.8711s rc=0 match=1
+    full S-PIPE-64K-S4 run5   0.8695s rc=0 match=1
+    full S-BATCH-256K  run5   1.0688s rc=0 match=1
+    full S-PIPE-256K-S1 run5   0.9525s rc=0 match=1
+    full S-PIPE-256K-S2 run5   0.8757s rc=0 match=1
+    full S-PIPE-256K-S4 run5   0.8774s rc=0 match=1
+    full S-BATCH-1M    run5   1.0489s rc=0 match=1
+    full S-PIPE-1M-S1  run5   0.9478s rc=0 match=1
+    full S-PIPE-1M-S2  run5   0.8988s rc=0 match=1
+    full S-PIPE-1M-S4  run5   0.9049s rc=0 match=1
+
+full: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+S-BULK                5  1090.6        148.4            -        105.3          5.5         74.9        660.6            -         26.9          0.0         17.7       1041.8
+S-BULK-I              5   991.5        157.6            -          0.0          5.7         74.8        660.6            -         26.9          0.0         17.7        943.4
+S-BATCH-16K           5  1141.4       1045.3        137.1        107.7          5.5            -            -        932.5         26.8          0.0         17.3       1093.3
+S-PIPE-16K-S1         5  1091.6        989.8        140.7        104.6          5.6            -            -        886.9         26.9          0.0         18.8       1043.0
+S-PIPE-16K-S2         5   893.6        786.8        141.1        104.6          5.6            -            -        688.6         26.8          0.0         18.5        844.7
+S-PIPE-16K-S4         5   868.2        749.0        139.4        104.0          5.7            -            -        662.9         26.9          0.0         19.0        819.3
+S-BATCH-64K           5  1099.7        996.7        133.2        105.7          5.6            -            -        894.6         26.9          0.0         17.3       1049.6
+S-PIPE-64K-S1         5   992.3        872.8        136.4        107.4          5.6            -            -        787.8         26.8          0.0         18.5        944.5
+S-PIPE-64K-S2         5   871.1        726.4        139.3        105.8          5.7            -            -        662.8         26.9          0.0         18.9        820.4
+S-PIPE-64K-S4         5   869.5        670.6        140.6        104.3          5.8            -            -        662.9         26.9          0.0         19.6        820.0
+S-BATCH-256K          5  1068.8        938.4        133.6        104.9          5.6            -            -        866.0         26.8          0.0         17.6       1020.6
+S-PIPE-256K-S1        5   952.5        747.7        127.0        104.7          5.6            -            -        747.7         26.8          0.0         18.4        903.6
+S-PIPE-256K-S2        5   873.4        577.3        134.7        104.9          5.7            -            -        666.4         26.8          0.0         19.4        823.4
+S-PIPE-256K-S4        5   881.5        373.4        150.2        108.3          5.8            -            -        666.3         26.8          0.0         21.1        828.7
+S-BATCH-1M            5  1043.8        829.0        133.6        105.4          5.6            -            -        837.4         26.9          0.0         18.8        993.6
+S-PIPE-1M-S1          5   950.7        458.4        138.7        108.6          5.6            -            -        738.1         26.9          0.0         20.2        901.5
+S-PIPE-1M-S2          5   900.5        160.8        159.2        113.9          5.9            -            -        679.9         26.9          0.0         22.8        850.8
+S-PIPE-1M-S4          5   902.4        161.8        161.8        113.4          6.2            -            -        680.4         26.9          0.0         24.9        852.2

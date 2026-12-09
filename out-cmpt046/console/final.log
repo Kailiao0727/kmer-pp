@@ -1,0 +1,348 @@
+    full V0            run0   1.8478s rc=0 match=1
+    full R-STD-LL      run0   1.6748s rc=0 match=1
+    full S-BULK        run0   1.0676s rc=0 match=1
+    full S-BULK-AOS    run0   0.7732s rc=0 match=1
+    full P-BULK-6-AOS  run0   0.7032s rc=0 match=1
+    full P-BULK-4-H-AOS-I run0   0.6425s rc=0 match=1
+    full S-PIPE        run0   0.8621s rc=0 match=1
+    full S-PIPE-AOS    run0   0.5678s rc=0 match=1
+    full P-PIPE-2-AOS  run0   0.5650s rc=0 match=1
+    full kc-c1         run0  17.8053s rc=0 match=1
+    full kc-c4-t4      run0   3.4409s rc=0 match=1
+    full kc-c4-t6      run0   3.2451s rc=0 match=1
+    full V0            run1   1.9081s rc=0 match=1
+    full R-STD-LL      run1   1.6778s rc=0 match=1
+    full S-BULK        run1   1.0691s rc=0 match=1
+    full S-BULK-AOS    run1   0.7760s rc=0 match=1
+    full P-BULK-6-AOS  run1   0.7032s rc=0 match=1
+    full P-BULK-4-H-AOS-I run1   0.6431s rc=0 match=1
+    full S-PIPE        run1   0.8602s rc=0 match=1
+    full S-PIPE-AOS    run1   0.5691s rc=0 match=1
+    full P-PIPE-2-AOS  run1   0.5668s rc=0 match=1
+    full kc-c1         run1  17.9920s rc=0 match=1
+    full kc-c4-t4      run1   3.2605s rc=0 match=1
+    full kc-c4-t6      run1   3.2493s rc=0 match=1
+    full V0            run2   1.8843s rc=0 match=1
+    full R-STD-LL      run2   1.6819s rc=0 match=1
+    full S-BULK        run2   1.0671s rc=0 match=1
+    full S-BULK-AOS    run2   0.7750s rc=0 match=1
+    full P-BULK-6-AOS  run2   0.7082s rc=0 match=1
+    full P-BULK-4-H-AOS-I run2   0.6491s rc=0 match=1
+    full S-PIPE        run2   0.8527s rc=0 match=1
+    full S-PIPE-AOS    run2   0.5713s rc=0 match=1
+    full P-PIPE-2-AOS  run2   0.5744s rc=0 match=1
+    full kc-c1         run2  17.8472s rc=0 match=1
+    full kc-c4-t4      run2   3.2529s rc=0 match=1
+    full kc-c4-t6      run2   3.3044s rc=0 match=1
+    full V0            run3   1.9055s rc=0 match=1
+    full R-STD-LL      run3   1.6777s rc=0 match=1
+    full S-BULK        run3   1.0669s rc=0 match=1
+    full S-BULK-AOS    run3   0.7736s rc=0 match=1
+    full P-BULK-6-AOS  run3   0.7047s rc=0 match=1
+    full P-BULK-4-H-AOS-I run3   0.6470s rc=0 match=1
+    full S-PIPE        run3   0.8530s rc=0 match=1
+    full S-PIPE-AOS    run3   0.5638s rc=0 match=1
+    full P-PIPE-2-AOS  run3   0.5693s rc=0 match=1
+    full kc-c1         run3  17.8891s rc=0 match=1
+    full kc-c4-t4      run3   3.2712s rc=0 match=1
+    full kc-c4-t6      run3   3.2966s rc=0 match=1
+    full V0            run4   1.9181s rc=0 match=1
+    full R-STD-LL      run4   1.6741s rc=0 match=1
+    full S-BULK        run4   1.0698s rc=0 match=1
+    full S-BULK-AOS    run4   0.7782s rc=0 match=1
+    full P-BULK-6-AOS  run4   0.7036s rc=0 match=1
+    full P-BULK-4-H-AOS-I run4   0.6428s rc=0 match=1
+    full S-PIPE        run4   0.8543s rc=0 match=1
+    full S-PIPE-AOS    run4   0.5756s rc=0 match=1
+    full P-PIPE-2-AOS  run4   0.5677s rc=0 match=1
+    full kc-c1         run4  17.9839s rc=0 match=1
+    full kc-c4-t4      run4   3.2312s rc=0 match=1
+    full kc-c4-t6      run4   3.3363s rc=0 match=1
+    full V0            run5   1.9105s rc=0 match=1
+    full R-STD-LL      run5   1.6814s rc=0 match=1
+    full S-BULK        run5   1.0685s rc=0 match=1
+    full S-BULK-AOS    run5   0.7761s rc=0 match=1
+    full P-BULK-6-AOS  run5   0.7079s rc=0 match=1
+    full P-BULK-4-H-AOS-I run5   0.6486s rc=0 match=1
+    full S-PIPE        run5   0.8564s rc=0 match=1
+    full S-PIPE-AOS    run5   0.5677s rc=0 match=1
+    full P-PIPE-2-AOS  run5   0.5842s rc=0 match=1
+    full kc-c1         run5  17.9098s rc=0 match=1
+    full kc-c4-t4      run5   3.2820s rc=0 match=1
+    full kc-c4-t6      run5   3.1919s rc=0 match=1
+
+full: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+V0                    5  1908.1        610.1            -        206.1          5.6         74.2        645.9            -         27.0          0.0        123.8       1696.7
+R-STD-LL              5  1677.8        474.4            -        103.3          5.5         74.3        645.8            -         27.0          0.0        134.3       1465.1
+S-BULK                5  1068.5        145.6            -        104.1          5.5         74.0        645.7            -         27.0          0.0         16.5       1017.2
+S-BULK-AOS            5   776.0        145.8            -        103.5          7.3         74.1        351.9            -         27.8          0.0         14.6        724.8
+P-BULK-6-AOS          5   704.7         72.4            -        103.5          7.3         74.5        351.6            -         27.8          0.0         14.7        652.8
+P-BULK-4-H-AOS-I      5   647.0         75.9            -         43.0          7.3         74.2        351.7            -         27.8          0.0         14.7        592.9
+S-PIPE                5   854.3        712.2        134.8        104.6          5.7            -            -        647.9         27.0          0.0         17.5        802.8
+S-PIPE-AOS            5   569.1        443.0        135.8        108.6          7.4            -            -        353.8         27.8          0.0         19.2        516.9
+P-PIPE-2-AOS          5   569.3        445.4         70.9        107.9          7.4            -            -        354.2         27.9          0.0         19.3        517.2
+kc-c1                 5 17909.8            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t4              5  3260.5            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t6              5  3296.6            -            -            -            -            -            -            -            -            -            -            -
+ 1024000 V0            run0   0.5938s rc=0 match=1
+ 1024000 R-STD-LL      run0   0.4792s rc=0 match=1
+ 1024000 S-BULK        run0   0.3461s rc=0 match=1
+ 1024000 S-BULK-AOS    run0   0.2887s rc=0 match=1
+ 1024000 P-BULK-6-AOS  run0   0.2766s rc=0 match=1
+ 1024000 P-BULK-4-H-AOS-I run0   0.2631s rc=0 match=1
+ 1024000 S-PIPE        run0   0.3089s rc=0 match=1
+ 1024000 S-PIPE-AOS    run0   0.2507s rc=0 match=1
+ 1024000 P-PIPE-2-AOS  run0   0.2503s rc=0 match=1
+ 1024000 kc-c1         run0   3.5816s rc=0 match=1
+ 1024000 kc-c4-t4      run0   0.6934s rc=0 match=1
+ 1024000 kc-c4-t6      run0   0.8227s rc=0 match=1
+ 1024000 V0            run1   0.5597s rc=0 match=1
+ 1024000 R-STD-LL      run1   0.4785s rc=0 match=1
+ 1024000 S-BULK        run1   0.3510s rc=0 match=1
+ 1024000 S-BULK-AOS    run1   0.2917s rc=0 match=1
+ 1024000 P-BULK-6-AOS  run1   0.2778s rc=0 match=1
+ 1024000 P-BULK-4-H-AOS-I run1   0.2705s rc=0 match=1
+ 1024000 S-PIPE        run1   0.3096s rc=0 match=1
+ 1024000 S-PIPE-AOS    run1   0.2522s rc=0 match=1
+ 1024000 P-PIPE-2-AOS  run1   0.2513s rc=0 match=1
+ 1024000 kc-c1         run1   3.5733s rc=0 match=1
+ 1024000 kc-c4-t4      run1   0.6932s rc=0 match=1
+ 1024000 kc-c4-t6      run1   0.7365s rc=0 match=1
+ 1024000 V0            run2   0.5620s rc=0 match=1
+ 1024000 R-STD-LL      run2   0.4757s rc=0 match=1
+ 1024000 S-BULK        run2   0.3477s rc=0 match=1
+ 1024000 S-BULK-AOS    run2   0.2866s rc=0 match=1
+ 1024000 P-BULK-6-AOS  run2   0.2779s rc=0 match=1
+ 1024000 P-BULK-4-H-AOS-I run2   0.2619s rc=0 match=1
+ 1024000 S-PIPE        run2   0.3088s rc=0 match=1
+ 1024000 S-PIPE-AOS    run2   0.2515s rc=0 match=1
+ 1024000 P-PIPE-2-AOS  run2   0.2585s rc=0 match=1
+ 1024000 kc-c1         run2   3.5638s rc=0 match=1
+ 1024000 kc-c4-t4      run2   0.7019s rc=0 match=1
+ 1024000 kc-c4-t6      run2   0.7825s rc=0 match=1
+ 1024000 V0            run3   0.5584s rc=0 match=1
+ 1024000 R-STD-LL      run3   0.4749s rc=0 match=1
+ 1024000 S-BULK        run3   0.3496s rc=0 match=1
+ 1024000 S-BULK-AOS    run3   0.2865s rc=0 match=1
+ 1024000 P-BULK-6-AOS  run3   0.2774s rc=0 match=1
+ 1024000 P-BULK-4-H-AOS-I run3   0.2674s rc=0 match=1
+ 1024000 S-PIPE        run3   0.3072s rc=0 match=1
+ 1024000 S-PIPE-AOS    run3   0.2513s rc=0 match=1
+ 1024000 P-PIPE-2-AOS  run3   0.2519s rc=0 match=1
+ 1024000 kc-c1         run3   3.5644s rc=0 match=1
+ 1024000 kc-c4-t4      run3   0.6914s rc=0 match=1
+ 1024000 kc-c4-t6      run3   0.7218s rc=0 match=1
+ 1024000 V0            run4   0.5566s rc=0 match=1
+ 1024000 R-STD-LL      run4   0.4764s rc=0 match=1
+ 1024000 S-BULK        run4   0.3460s rc=0 match=1
+ 1024000 S-BULK-AOS    run4   0.2983s rc=0 match=1
+ 1024000 P-BULK-6-AOS  run4   0.2782s rc=0 match=1
+ 1024000 P-BULK-4-H-AOS-I run4   0.2655s rc=0 match=1
+ 1024000 S-PIPE        run4   0.3086s rc=0 match=1
+ 1024000 S-PIPE-AOS    run4   0.2508s rc=0 match=1
+ 1024000 P-PIPE-2-AOS  run4   0.2520s rc=0 match=1
+ 1024000 kc-c1         run4   3.5829s rc=0 match=1
+ 1024000 kc-c4-t4      run4   0.7379s rc=0 match=1
+ 1024000 kc-c4-t6      run4   0.8086s rc=0 match=1
+ 1024000 V0            run5   0.5563s rc=0 match=1
+ 1024000 R-STD-LL      run5   0.4800s rc=0 match=1
+ 1024000 S-BULK        run5   0.3463s rc=0 match=1
+ 1024000 S-BULK-AOS    run5   0.2902s rc=0 match=1
+ 1024000 P-BULK-6-AOS  run5   0.2757s rc=0 match=1
+ 1024000 P-BULK-4-H-AOS-I run5   0.2622s rc=0 match=1
+ 1024000 S-PIPE        run5   0.3082s rc=0 match=1
+ 1024000 S-PIPE-AOS    run5   0.2515s rc=0 match=1
+ 1024000 P-PIPE-2-AOS  run5   0.2532s rc=0 match=1
+ 1024000 kc-c1         run5   3.5800s rc=0 match=1
+ 1024000 kc-c4-t4      run5   0.7247s rc=0 match=1
+ 1024000 kc-c4-t6      run5   0.7397s rc=0 match=1
+
+1024000: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+V0                    5   558.4        130.8            -        156.7          5.6         15.3        131.9            -          6.2          0.0         27.7        473.4
+R-STD-LL              5   476.4         99.3            -        103.1          5.5         15.3        131.7            -          6.2          0.0         29.5        391.6
+S-BULK                5   347.7         29.1            -        104.5          5.5         15.2        131.7            -          6.2          0.0          4.9        297.5
+S-BULK-AOS            5   290.2         29.1            -        104.5          7.3         15.2         69.0            -          7.6          0.0          3.0        238.3
+P-BULK-6-AOS          5   277.8         16.6            -        104.3          7.3         15.6         69.0            -          7.6          0.0          3.1        224.6
+P-BULK-4-H-AOS-I      5   265.5         17.3            -         90.2          7.3         15.5         69.0            -          7.6          0.0          3.2        210.4
+S-PIPE                5   308.6        201.8         28.1        105.4          5.7            -            -        133.3          6.2          0.0          8.1        259.0
+S-PIPE-AOS            5   251.5        162.2         28.8        105.5          7.4            -            -         70.6          7.6          0.0          9.7        201.2
+P-PIPE-2-AOS          5   252.0        163.6         16.0        105.6          7.4            -            -         70.9          7.6          0.0          9.7        201.7
+kc-c1                 5  3573.3            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t4              5   701.9            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t6              5   739.7            -            -            -            -            -            -            -            -            -            -            -
+  102400 V0            run0   0.2620s rc=0 match=1
+  102400 R-STD-LL      run0   0.2079s rc=0 match=1
+  102400 S-BULK        run0   0.1941s rc=0 match=1
+  102400 S-BULK-AOS    run0   0.1917s rc=0 match=1
+  102400 P-BULK-6-AOS  run0   0.1946s rc=0 match=1
+  102400 P-BULK-4-H-AOS-I run0   0.1907s rc=0 match=1
+  102400 S-PIPE        run0   0.1929s rc=0 match=1
+  102400 S-PIPE-AOS    run0   0.1922s rc=0 match=1
+  102400 P-PIPE-2-AOS  run0   0.1919s rc=0 match=1
+  102400 kc-c1         run0   0.4448s rc=0 match=1
+  102400 kc-c4-t4      run0   0.1545s rc=0 match=1
+  102400 kc-c4-t6      run0   0.1493s rc=0 match=1
+  102400 V0            run1   0.2093s rc=0 match=1
+  102400 R-STD-LL      run1   0.2083s rc=0 match=1
+  102400 S-BULK        run1   0.1907s rc=0 match=1
+  102400 S-BULK-AOS    run1   0.1923s rc=0 match=1
+  102400 P-BULK-6-AOS  run1   0.1943s rc=0 match=1
+  102400 P-BULK-4-H-AOS-I run1   0.1912s rc=0 match=1
+  102400 S-PIPE        run1   0.1921s rc=0 match=1
+  102400 S-PIPE-AOS    run1   0.1923s rc=0 match=1
+  102400 P-PIPE-2-AOS  run1   0.1902s rc=0 match=1
+  102400 kc-c1         run1   0.4460s rc=0 match=1
+  102400 kc-c4-t4      run1   0.1638s rc=0 match=1
+  102400 kc-c4-t6      run1   0.1685s rc=0 match=1
+  102400 V0            run2   0.2078s rc=0 match=1
+  102400 R-STD-LL      run2   0.2051s rc=0 match=1
+  102400 S-BULK        run2   0.1916s rc=0 match=1
+  102400 S-BULK-AOS    run2   0.1963s rc=0 match=1
+  102400 P-BULK-6-AOS  run2   0.1964s rc=0 match=1
+  102400 P-BULK-4-H-AOS-I run2   0.1935s rc=0 match=1
+  102400 S-PIPE        run2   0.1922s rc=0 match=1
+  102400 S-PIPE-AOS    run2   0.1926s rc=0 match=1
+  102400 P-PIPE-2-AOS  run2   0.1888s rc=0 match=1
+  102400 kc-c1         run2   0.4414s rc=0 match=1
+  102400 kc-c4-t4      run2   0.1634s rc=0 match=1
+  102400 kc-c4-t6      run2   0.1412s rc=0 match=1
+  102400 V0            run3   0.2057s rc=0 match=1
+  102400 R-STD-LL      run3   0.2052s rc=0 match=1
+  102400 S-BULK        run3   0.1913s rc=0 match=1
+  102400 S-BULK-AOS    run3   0.1917s rc=0 match=1
+  102400 P-BULK-6-AOS  run3   0.1952s rc=0 match=1
+  102400 P-BULK-4-H-AOS-I run3   0.1950s rc=0 match=1
+  102400 S-PIPE        run3   0.1915s rc=0 match=1
+  102400 S-PIPE-AOS    run3   0.1908s rc=0 match=1
+  102400 P-PIPE-2-AOS  run3   0.1903s rc=0 match=1
+  102400 kc-c1         run3   0.4482s rc=0 match=1
+  102400 kc-c4-t4      run3   0.1590s rc=0 match=1
+  102400 kc-c4-t6      run3   0.1578s rc=0 match=1
+  102400 V0            run4   0.2055s rc=0 match=1
+  102400 R-STD-LL      run4   0.2066s rc=0 match=1
+  102400 S-BULK        run4   0.1915s rc=0 match=1
+  102400 S-BULK-AOS    run4   0.1926s rc=0 match=1
+  102400 P-BULK-6-AOS  run4   0.1892s rc=0 match=1
+  102400 P-BULK-4-H-AOS-I run4   0.1874s rc=0 match=1
+  102400 S-PIPE        run4   0.2036s rc=0 match=1
+  102400 S-PIPE-AOS    run4   0.1929s rc=0 match=1
+  102400 P-PIPE-2-AOS  run4   0.1943s rc=0 match=1
+  102400 kc-c1         run4   0.4418s rc=0 match=1
+  102400 kc-c4-t4      run4   0.1596s rc=0 match=1
+  102400 kc-c4-t6      run4   0.1660s rc=0 match=1
+  102400 V0            run5   0.2054s rc=0 match=1
+  102400 R-STD-LL      run5   0.2046s rc=0 match=1
+  102400 S-BULK        run5   0.1892s rc=0 match=1
+  102400 S-BULK-AOS    run5   0.1908s rc=0 match=1
+  102400 P-BULK-6-AOS  run5   0.1904s rc=0 match=1
+  102400 P-BULK-4-H-AOS-I run5   0.1866s rc=0 match=1
+  102400 S-PIPE        run5   0.1917s rc=0 match=1
+  102400 S-PIPE-AOS    run5   0.1896s rc=0 match=1
+  102400 P-PIPE-2-AOS  run5   0.1901s rc=0 match=1
+  102400 kc-c1         run5   0.4457s rc=0 match=1
+  102400 kc-c4-t4      run5   0.1751s rc=0 match=1
+  102400 kc-c4-t6      run5   0.1645s rc=0 match=1
+
+102400: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+V0                    5   205.7         14.0            -        108.9          5.5          1.5         13.4            -          3.7          0.0          5.4        152.3
+R-STD-LL              5   205.2         10.6            -        109.5          5.5          1.5         13.4            -          3.7          0.0          5.7        149.9
+S-BULK                5   191.3          3.3            -        108.7          5.5          1.5         13.4            -          3.7          0.0          3.1        139.5
+S-BULK-AOS            5   192.3          3.3            -        108.4          7.2          1.5          7.0            -          7.5          0.0          1.1        136.1
+P-BULK-6-AOS          5   194.3          2.7            -        108.1          7.2          1.9          7.0            -          7.4          0.0          1.3        135.9
+P-BULK-4-H-AOS-I      5   191.2          4.3            -        107.1          7.3          1.7          7.0            -          7.4          0.0          1.2        136.7
+S-PIPE                5   192.1          3.5          3.5        110.5          5.7            -            -         14.7          3.7          0.0          6.3        141.1
+S-PIPE-AOS            5   192.3          3.9          3.9        110.2          7.4            -            -          8.3          7.4          0.0          5.5        139.1
+P-PIPE-2-AOS          5   190.2          2.5          2.5        109.5          7.4            -            -          8.2          7.4          0.0          5.4        138.4
+kc-c1                 5   445.7            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t4              5   163.4            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t6              5   164.5            -            -            -            -            -            -            -            -            -            -            -
+   10240 V0            run0   0.1793s rc=0 match=1
+   10240 R-STD-LL      run0   0.1769s rc=0 match=1
+   10240 S-BULK        run0   0.1788s rc=0 match=1
+   10240 S-BULK-AOS    run0   0.1790s rc=0 match=1
+   10240 P-BULK-6-AOS  run0   0.1839s rc=0 match=1
+   10240 P-BULK-4-H-AOS-I run0   0.1790s rc=0 match=1
+   10240 S-PIPE        run0   0.1782s rc=0 match=1
+   10240 S-PIPE-AOS    run0   0.1820s rc=0 match=1
+   10240 P-PIPE-2-AOS  run0   0.1842s rc=0 match=1
+   10240 kc-c1         run0   0.0427s rc=0 match=1
+   10240 kc-c4-t4      run0   0.0263s rc=0 match=1
+   10240 kc-c4-t6      run0   0.0245s rc=0 match=1
+   10240 V0            run1   0.1787s rc=0 match=1
+   10240 R-STD-LL      run1   0.1751s rc=0 match=1
+   10240 S-BULK        run1   0.1730s rc=0 match=1
+   10240 S-BULK-AOS    run1   0.1827s rc=0 match=1
+   10240 P-BULK-6-AOS  run1   0.1791s rc=0 match=1
+   10240 P-BULK-4-H-AOS-I run1   0.1807s rc=0 match=1
+   10240 S-PIPE        run1   0.1754s rc=0 match=1
+   10240 S-PIPE-AOS    run1   0.1822s rc=0 match=1
+   10240 P-PIPE-2-AOS  run1   0.1823s rc=0 match=1
+   10240 kc-c1         run1   0.0429s rc=0 match=1
+   10240 kc-c4-t4      run1   0.0250s rc=0 match=1
+   10240 kc-c4-t6      run1   0.0234s rc=0 match=1
+   10240 V0            run2   0.1758s rc=0 match=1
+   10240 R-STD-LL      run2   0.1733s rc=0 match=1
+   10240 S-BULK        run2   0.1750s rc=0 match=1
+   10240 S-BULK-AOS    run2   0.1813s rc=0 match=1
+   10240 P-BULK-6-AOS  run2   0.1827s rc=0 match=1
+   10240 P-BULK-4-H-AOS-I run2   0.1839s rc=0 match=1
+   10240 S-PIPE        run2   0.1792s rc=0 match=1
+   10240 S-PIPE-AOS    run2   0.1872s rc=0 match=1
+   10240 P-PIPE-2-AOS  run2   0.1825s rc=0 match=1
+   10240 kc-c1         run2   0.0415s rc=0 match=1
+   10240 kc-c4-t4      run2   0.0250s rc=0 match=1
+   10240 kc-c4-t6      run2   0.0244s rc=0 match=1
+   10240 V0            run3   0.1761s rc=0 match=1
+   10240 R-STD-LL      run3   0.1723s rc=0 match=1
+   10240 S-BULK        run3   0.1728s rc=0 match=1
+   10240 S-BULK-AOS    run3   0.1774s rc=0 match=1
+   10240 P-BULK-6-AOS  run3   0.1795s rc=0 match=1
+   10240 P-BULK-4-H-AOS-I run3   0.1892s rc=0 match=1
+   10240 S-PIPE        run3   0.1783s rc=0 match=1
+   10240 S-PIPE-AOS    run3   0.1839s rc=0 match=1
+   10240 P-PIPE-2-AOS  run3   0.1832s rc=0 match=1
+   10240 kc-c1         run3   0.0420s rc=0 match=1
+   10240 kc-c4-t4      run3   0.0249s rc=0 match=1
+   10240 kc-c4-t6      run3   0.0246s rc=0 match=1
+   10240 V0            run4   0.1736s rc=0 match=1
+   10240 R-STD-LL      run4   0.1721s rc=0 match=1
+   10240 S-BULK        run4   0.1723s rc=0 match=1
+   10240 S-BULK-AOS    run4   0.1805s rc=0 match=1
+   10240 P-BULK-6-AOS  run4   0.1770s rc=0 match=1
+   10240 P-BULK-4-H-AOS-I run4   0.1801s rc=0 match=1
+   10240 S-PIPE        run4   0.1774s rc=0 match=1
+   10240 S-PIPE-AOS    run4   0.1821s rc=0 match=1
+   10240 P-PIPE-2-AOS  run4   0.1815s rc=0 match=1
+   10240 kc-c1         run4   0.0422s rc=0 match=1
+   10240 kc-c4-t4      run4   0.0259s rc=0 match=1
+   10240 kc-c4-t6      run4   0.0247s rc=0 match=1
+   10240 V0            run5   0.1782s rc=0 match=1
+   10240 R-STD-LL      run5   0.1734s rc=0 match=1
+   10240 S-BULK        run5   0.1739s rc=0 match=1
+   10240 S-BULK-AOS    run5   0.1771s rc=0 match=1
+   10240 P-BULK-6-AOS  run5   0.1785s rc=0 match=1
+   10240 P-BULK-4-H-AOS-I run5   0.1799s rc=0 match=1
+   10240 S-PIPE        run5   0.1779s rc=0 match=1
+   10240 S-PIPE-AOS    run5   0.1810s rc=0 match=1
+   10240 P-PIPE-2-AOS  run5   0.1842s rc=0 match=1
+   10240 kc-c1         run5   0.0419s rc=0 match=1
+   10240 kc-c4-t4      run5   0.0259s rc=0 match=1
+   10240 kc-c4-t6      run5   0.0228s rc=0 match=1
+
+10240: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+V0                    5   176.1          1.5            -        109.2          5.5          0.1          1.4            -          3.7          0.0          3.0        124.5
+R-STD-LL              5   173.3          1.2            -        106.9          5.5          0.1          1.4            -          3.7          0.0          3.1        122.0
+S-BULK                5   173.0          0.5            -        108.8          5.5          0.1          1.4            -          3.7          0.0          2.8        122.9
+S-BULK-AOS            5   180.5          0.5            -        107.1          7.2          0.1          0.8            -          7.4          0.0          0.8        124.2
+P-BULK-6-AOS          5   179.1          1.0            -        106.9          7.2          0.3          0.8            -          7.4          0.0          0.9        124.5
+P-BULK-4-H-AOS-I      5   180.7          2.2            -        107.1          7.2          0.2          0.9            -          7.4          0.0          0.9        126.1
+S-PIPE                5   177.9          0.7          0.7        109.1          5.7            -            -          2.3          3.7          0.0          5.1        126.2
+S-PIPE-AOS            5   182.2          0.8          0.8        109.6          7.4            -            -          1.7          7.4          0.0          3.2        129.5
+P-PIPE-2-AOS          5   182.5          0.8          0.8        108.9          7.4            -            -          2.3          7.4          0.0          5.3        131.6
+kc-c1                 5    42.0            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t4              5    25.0            -            -            -            -            -            -            -            -            -            -            -
+kc-c4-t6              5    24.4            -            -            -            -            -            -            -            -            -            -            -

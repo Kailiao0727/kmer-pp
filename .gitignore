@@ -1,7 +1,27 @@
 # Large or regenerable inputs (see scripts/make_subsets.py, scripts/make_full.py)
 data/
-# Build output (see run_all.sh)
+# Build output (see run_all.sh, cluster/build.sh)
 bin/
 # Upstream clones with their own .git; SHAs recorded in REPORT.md and run_all.sh
 sources/
+
+# Per-host output of cluster/suite.sh: keep only the final machine's results
+out-*/
+!out-cmpt046/
+# Slurm logs: console/<stage>.log has the same output; these only add squeue lines with account names
+kmer-bench-*.log
+# Raw per-run output and duplicates: every number is in console/<stage>.log and results/*.csv
+out-cmpt046/logs/
+out-cmpt046/ref/
+out-cmpt046/console/build.log
+out-cmpt046/console/probe.log
+# Packages made by cluster/pack.sh
+*.tar.gz
+
+# Python / editors
 __pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
+.DS_Store

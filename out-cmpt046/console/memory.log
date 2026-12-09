@@ -1,0 +1,12 @@
+    full V0                 host    1260 MiB  gpu   2098 MiB  rc=0
+    full R-STD-LL           host    1939 MiB  gpu   2098 MiB  rc=0
+    full S-BULK             host    1257 MiB  gpu   2098 MiB  rc=0
+    full S-BULK-AOS         host    1258 MiB  gpu   2610 MiB  rc=0
+    full P-BULK-6-AOS       host    1264 MiB  gpu   2610 MiB  rc=0
+    full P-BULK-4-H-AOS-I   host    1262 MiB  gpu   2610 MiB  rc=0
+    full S-PIPE             host     810 MiB  gpu   1642 MiB  rc=0
+    full S-PIPE-AOS         host     810 MiB  gpu   2154 MiB  rc=0
+    full P-PIPE-2-AOS       host     810 MiB  gpu   2154 MiB  rc=0
+    full kc-c1              host    1562 MiB  gpu      0 MiB  rc=0
+    full kc-c4-t4           host    1332 MiB  gpu      0 MiB  rc=0
+    full kc-c4-t6           host    1343 MiB  gpu      0 MiB  rc=0

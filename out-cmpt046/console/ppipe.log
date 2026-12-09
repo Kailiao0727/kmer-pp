@@ -1,0 +1,66 @@
+    full P-BULK-4-H-AOS-I run0   0.7822s rc=0 match=1
+    full P-PIPE-1      run0   0.8507s rc=0 match=1
+    full P-PIPE-2      run0   0.8545s rc=0 match=1
+    full P-PIPE-3      run0   0.8544s rc=0 match=1
+    full P-PIPE-6      run0   0.8544s rc=0 match=1
+    full P-PIPE-1-AOS  run0   0.5654s rc=0 match=1
+    full P-PIPE-2-AOS  run0   0.5702s rc=0 match=1
+    full P-PIPE-3-AOS  run0   0.5710s rc=0 match=1
+    full P-PIPE-6-AOS  run0   0.5658s rc=0 match=1
+    full P-BULK-4-H-AOS-I run1   0.6413s rc=0 match=1
+    full P-PIPE-1      run1   0.8505s rc=0 match=1
+    full P-PIPE-2      run1   0.8532s rc=0 match=1
+    full P-PIPE-3      run1   0.8553s rc=0 match=1
+    full P-PIPE-6      run1   0.8599s rc=0 match=1
+    full P-PIPE-1-AOS  run1   0.5657s rc=0 match=1
+    full P-PIPE-2-AOS  run1   0.5647s rc=0 match=1
+    full P-PIPE-3-AOS  run1   0.5657s rc=0 match=1
+    full P-PIPE-6-AOS  run1   0.5685s rc=0 match=1
+    full P-BULK-4-H-AOS-I run2   0.6538s rc=0 match=1
+    full P-PIPE-1      run2   0.8544s rc=0 match=1
+    full P-PIPE-2      run2   0.8520s rc=0 match=1
+    full P-PIPE-3      run2   0.8612s rc=0 match=1
+    full P-PIPE-6      run2   0.8633s rc=0 match=1
+    full P-PIPE-1-AOS  run2   0.5625s rc=0 match=1
+    full P-PIPE-2-AOS  run2   0.5705s rc=0 match=1
+    full P-PIPE-3-AOS  run2   0.5742s rc=0 match=1
+    full P-PIPE-6-AOS  run2   0.5655s rc=0 match=1
+    full P-BULK-4-H-AOS-I run3   0.6442s rc=0 match=1
+    full P-PIPE-1      run3   0.8510s rc=0 match=1
+    full P-PIPE-2      run3   0.8516s rc=0 match=1
+    full P-PIPE-3      run3   0.8602s rc=0 match=1
+    full P-PIPE-6      run3   0.8531s rc=0 match=1
+    full P-PIPE-1-AOS  run3   0.5640s rc=0 match=1
+    full P-PIPE-2-AOS  run3   0.5742s rc=0 match=1
+    full P-PIPE-3-AOS  run3   0.5715s rc=0 match=1
+    full P-PIPE-6-AOS  run3   0.5711s rc=0 match=1
+    full P-BULK-4-H-AOS-I run4   0.6436s rc=0 match=1
+    full P-PIPE-1      run4   0.8545s rc=0 match=1
+    full P-PIPE-2      run4   0.8519s rc=0 match=1
+    full P-PIPE-3      run4   0.8560s rc=0 match=1
+    full P-PIPE-6      run4   0.8542s rc=0 match=1
+    full P-PIPE-1-AOS  run4   0.5732s rc=0 match=1
+    full P-PIPE-2-AOS  run4   0.5744s rc=0 match=1
+    full P-PIPE-3-AOS  run4   0.5691s rc=0 match=1
+    full P-PIPE-6-AOS  run4   0.5665s rc=0 match=1
+    full P-BULK-4-H-AOS-I run5   0.6449s rc=0 match=1
+    full P-PIPE-1      run5   0.8601s rc=0 match=1
+    full P-PIPE-2      run5   0.8522s rc=0 match=1
+    full P-PIPE-3      run5   0.8535s rc=0 match=1
+    full P-PIPE-6      run5   0.8584s rc=0 match=1
+    full P-PIPE-1-AOS  run5   0.5659s rc=0 match=1
+    full P-PIPE-2-AOS  run5   0.5695s rc=0 match=1
+    full P-PIPE-3-AOS  run5   0.5676s rc=0 match=1
+    full P-PIPE-6-AOS  run5   0.5724s rc=0 match=1
+
+full: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+P-BULK-4-H-AOS-I      5   644.2         76.1            -         40.7          7.3         74.2        351.4            -         27.7          0.0         14.6        593.6
+P-PIPE-1              5   854.4        712.5        135.9        106.1          5.7            -            -        647.4         26.9          0.0         17.6        803.9
+P-PIPE-2              5   852.0        713.4         71.1        105.5          5.7            -            -        647.1         26.9          0.0         17.5        802.8
+P-PIPE-3              5   856.0        728.3         47.4        106.0          5.7            -            -        647.5         26.9          0.0         17.5        803.9
+P-PIPE-6              5   858.4        731.9         26.2        109.8          5.7            -            -        646.8         26.9          0.0         17.6        807.1
+P-PIPE-1-AOS          5   565.7        439.0        136.5        105.0          7.4            -            -        353.5         27.7          0.0         19.2        513.4
+P-PIPE-2-AOS          5   570.5        445.0         71.4        110.5          7.4            -            -        353.8         27.8          0.0         19.3        519.2
+P-PIPE-3-AOS          5   569.1        449.7         49.6        106.8          7.4            -            -        353.9         27.8          0.0         19.3        515.3
+P-PIPE-6-AOS          5   568.5        452.7         25.6        108.1          7.4            -            -        354.1         27.7          0.0         19.3        517.4

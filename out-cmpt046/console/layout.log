@@ -1,0 +1,17 @@
+    full S-BULK        run0   1.1406s rc=0 match=1
+    full S-BULK-AOS    run0   0.7875s rc=0 match=1
+    full S-BULK        run1   1.0889s rc=0 match=1
+    full S-BULK-AOS    run1   0.7887s rc=0 match=1
+    full S-BULK        run2   1.0937s rc=0 match=1
+    full S-BULK-AOS    run2   0.7924s rc=0 match=1
+    full S-BULK        run3   1.0874s rc=0 match=1
+    full S-BULK-AOS    run3   0.7898s rc=0 match=1
+    full S-BULK        run4   1.0843s rc=0 match=1
+    full S-BULK-AOS    run4   0.7916s rc=0 match=1
+    full S-BULK        run5   1.0858s rc=0 match=1
+    full S-BULK-AOS    run5   0.7938s rc=0 match=1
+
+full: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+S-BULK                5  1087.4        147.1            -        103.1          5.5         75.0        660.6            -         26.8          0.0         17.7       1036.4
+S-BULK-AOS            5   791.6        147.9            -        102.9          7.2         75.0        363.3            -         27.6          0.0         15.6        739.4

@@ -1,0 +1,87 @@
+    full S-BULK        run0   1.1340s rc=0 match=1
+    full S-BULK-H      run0   1.0850s rc=0 match=1
+    full P-BULK-1      run0   1.0964s rc=0 match=1
+    full P-BULK-1-H    run0   1.0859s rc=0 match=1
+    full P-BULK-2      run0   1.0312s rc=0 match=1
+    full P-BULK-2-H    run0   1.0239s rc=0 match=1
+    full P-BULK-3      run0   1.0074s rc=0 match=1
+    full P-BULK-3-H    run0   1.0072s rc=0 match=1
+    full P-BULK-6      run0   1.0121s rc=0 match=1
+    full P-BULK-6-H    run0   1.0221s rc=0 match=1
+    full P-BULK-3-G    run0   1.0642s rc=0 match=1
+    full P-BULK-6-G    run0   1.0722s rc=0 match=1
+    full S-BULK        run1   1.1042s rc=0 match=1
+    full S-BULK-H      run1   1.0995s rc=0 match=1
+    full P-BULK-1      run1   1.0941s rc=0 match=1
+    full P-BULK-1-H    run1   1.0847s rc=0 match=1
+    full P-BULK-2      run1   1.0226s rc=0 match=1
+    full P-BULK-2-H    run1   1.0285s rc=0 match=1
+    full P-BULK-3      run1   1.0089s rc=0 match=1
+    full P-BULK-3-H    run1   1.0129s rc=0 match=1
+    full P-BULK-6      run1   1.3648s rc=0 match=1
+    full P-BULK-6-H    run1   1.0122s rc=0 match=1
+    full P-BULK-3-G    run1   1.3778s rc=0 match=1
+    full P-BULK-6-G    run1   1.1945s rc=0 match=1
+    full S-BULK        run2   1.0903s rc=0 match=1
+    full S-BULK-H      run2   1.0854s rc=0 match=1
+    full P-BULK-1      run2   1.0908s rc=0 match=1
+    full P-BULK-1-H    run2   1.0932s rc=0 match=1
+    full P-BULK-2      run2   1.0315s rc=0 match=1
+    full P-BULK-2-H    run2   1.0323s rc=0 match=1
+    full P-BULK-3      run2   1.0138s rc=0 match=1
+    full P-BULK-3-H    run2   1.0079s rc=0 match=1
+    full P-BULK-6      run2   1.0224s rc=0 match=1
+    full P-BULK-6-H    run2   1.0123s rc=0 match=1
+    full P-BULK-3-G    run2   1.0734s rc=0 match=1
+    full P-BULK-6-G    run2   1.0718s rc=0 match=1
+    full S-BULK        run3   1.0904s rc=0 match=1
+    full S-BULK-H      run3   1.0900s rc=0 match=1
+    full P-BULK-1      run3   1.0892s rc=0 match=1
+    full P-BULK-1-H    run3   1.0873s rc=0 match=1
+    full P-BULK-2      run3   1.0238s rc=0 match=1
+    full P-BULK-2-H    run3   1.0242s rc=0 match=1
+    full P-BULK-3      run3   1.0092s rc=0 match=1
+    full P-BULK-3-H    run3   1.0045s rc=0 match=1
+    full P-BULK-6      run3   1.0216s rc=0 match=1
+    full P-BULK-6-H    run3   1.0146s rc=0 match=1
+    full P-BULK-3-G    run3   1.0653s rc=0 match=1
+    full P-BULK-6-G    run3   1.0700s rc=0 match=1
+    full S-BULK        run4   1.0979s rc=0 match=1
+    full S-BULK-H      run4   1.0886s rc=0 match=1
+    full P-BULK-1      run4   1.0884s rc=0 match=1
+    full P-BULK-1-H    run4   1.0952s rc=0 match=1
+    full P-BULK-2      run4   1.0285s rc=0 match=1
+    full P-BULK-2-H    run4   1.0235s rc=0 match=1
+    full P-BULK-3      run4   1.0088s rc=0 match=1
+    full P-BULK-3-H    run4   1.0086s rc=0 match=1
+    full P-BULK-6      run4   1.0119s rc=0 match=1
+    full P-BULK-6-H    run4   1.0181s rc=0 match=1
+    full P-BULK-3-G    run4   1.0762s rc=0 match=1
+    full P-BULK-6-G    run4   1.0738s rc=0 match=1
+    full S-BULK        run5   1.0829s rc=0 match=1
+    full S-BULK-H      run5   1.0963s rc=0 match=1
+    full P-BULK-1      run5   1.0889s rc=0 match=1
+    full P-BULK-1-H    run5   1.0941s rc=0 match=1
+    full P-BULK-2      run5   1.0211s rc=0 match=1
+    full P-BULK-2-H    run5   1.0218s rc=0 match=1
+    full P-BULK-3      run5   1.0106s rc=0 match=1
+    full P-BULK-3-H    run5   1.0112s rc=0 match=1
+    full P-BULK-6      run5   1.0128s rc=0 match=1
+    full P-BULK-6-H    run5   1.0105s rc=0 match=1
+    full P-BULK-3-G    run5   1.0712s rc=0 match=1
+    full P-BULK-6-G    run5   1.0725s rc=0 match=1
+
+full: medians in ms over 5 runs (valid runs only)
+version               n    wall    host_read   parse_busy    cuda_init        alloc          h2d count_kernel     pipeline  hist_kernel          d2h      cleanup total_in_pro
+S-BULK                5  1090.4        149.1            -        103.6          5.6         74.9        660.7            -         26.8          0.0         17.6       1042.0
+S-BULK-H              5  1090.0        149.0            -        103.6          5.5         74.9        660.8            -         26.9          0.0         17.8       1038.4
+P-BULK-1              5  1089.2        149.5            -        104.9          5.5         74.8        660.7            -         26.8          0.0         17.8       1040.7
+P-BULK-1-H            5  1093.2        149.5            -        104.3          5.5         75.2        660.7            -         26.8          0.0         17.6       1042.0
+P-BULK-2              5  1023.8         84.4            -        103.0          5.5         75.0        660.7            -         26.9          0.0         17.7        974.4
+P-BULK-2-H            5  1024.2         84.6            -        103.2          5.6         74.9        660.7            -         26.9          0.0         17.7        974.4
+P-BULK-3              5  1009.2         70.1            -        103.5          5.5         74.9        660.8            -         26.8          0.0         17.7        960.6
+P-BULK-3-H            5  1008.6         68.7            -        103.5          5.5         75.0        660.8            -         26.9          0.0         17.7        958.5
+P-BULK-6              5  1021.6         72.9            -        104.8          5.5         75.2        660.8            -         26.9          0.0         17.9        964.2
+P-BULK-6-H            5  1012.3         73.2            -        103.6          5.5         75.2        660.6            -         26.9          0.0         18.0        962.7
+P-BULK-3-G            5  1073.4        128.7            -        105.9          5.5         74.8        660.8            -         26.9          0.0         18.7       1021.5
+P-BULK-6-G            5  1072.5        131.1            -        104.8          5.6         74.9        660.6            -         26.9          0.0         18.9       1024.0

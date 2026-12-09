@@ -1,0 +1,134 @@
+exact  sub10240 V0                   rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 R-STD-LL             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 R-STD-LL-multiline   rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-multiline     rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     R-STD-LL             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK
+exact  sub10240 S-BULK               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-AOS           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK-AOS           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK
+exact  sub10240 S-BULK               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-H             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-1             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-1-H           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-2             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-2-H           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-3             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-3-H           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-6             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-6-H           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-3-G           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-6-G           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK-H             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-1             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-1-H           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-2             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-2-H           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-3             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-3-H           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-6             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-6-H           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-3-G           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-6-G           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK
+exact  sub10240 S-BULK               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-I             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-AOS-I         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-6-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-6-AOS-I       rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-3-H-AOS-I     rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-4-H-AOS-I     rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK-I             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK-AOS-I         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-6-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-6-AOS-I       rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-3-H-AOS-I     rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-4-H-AOS-I     rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK
+exact  sub10240 S-BULK               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-I             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BATCH-16K          rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-16K-S1        rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-16K-S2        rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-16K-S4        rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BATCH-64K          rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-64K-S1        rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-64K-S2        rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-64K-S4        rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BATCH-256K         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-256K-S1       rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-256K-S2       rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-256K-S4       rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BATCH-1M           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-1M-S1         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-1M-S2         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-1M-S4         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK-I             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BATCH-16K          rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-16K-S1        rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-16K-S2        rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-16K-S4        rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BATCH-64K          rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-64K-S1        rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-64K-S2        rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-64K-S4        rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BATCH-256K         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-256K-S1       rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-256K-S2       rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-256K-S4       rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BATCH-1M           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-1M-S1         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-1M-S2         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-1M-S4         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK
+exact  sub10240 P-BULK-4-H-AOS-I     rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-1             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-2             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-3             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-6             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-1-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-2-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-3-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-6-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-4-H-AOS-I     rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-1             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-2             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-3             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-6             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-1-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-2-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-3-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-6-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK
+exact  sub10240 V0                   rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 R-STD-LL             rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-BULK-AOS           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-6-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-BULK-4-H-AOS-I     rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE               rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 S-PIPE-AOS           rc=0 keys=658356/658356 wrong=0 dup=0 OK
+exact  sub10240 P-PIPE-2-AOS         rc=0 keys=658356/658356 wrong=0 dup=0 OK
+table  full     V0                   rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     R-STD-LL             rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-BULK-AOS           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-6-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-BULK-4-H-AOS-I     rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE               rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     S-PIPE-AOS           rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+table  full     P-PIPE-2-AOS         rc=0 slots=73601803 total=347432960 sum=786456e993410e81 xor=9f54ebf63f6e89cb hist==c1:True OK
+ALL OK

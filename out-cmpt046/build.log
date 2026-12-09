@@ -1,0 +1,35 @@
+ptxas info    : 256 bytes gmem
+ptxas info    : Compiling entry function '_Z17kernel_print_histI9HashTableEvPKT_Pj' for 'sm_120'
+ptxas info    : Function properties for _Z17kernel_print_histI9HashTableEvPKT_Pj
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 10 registers, used 0 barriers
+ptxas info    : Compile time = 2.433 ms
+ptxas info    : Compiling entry function '_Z17kernel_print_histI8AosTableEvPKT_Pj' for 'sm_120'
+ptxas info    : Function properties for _Z17kernel_print_histI8AosTableEvPKT_Pj
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 10 registers, used 0 barriers
+ptxas info    : Compile time = 1.150 ms
+ptxas info    : Compiling entry function '_Z22kernel_count_seq_kmersI9HashTableEvPT_iPKcjj' for 'sm_120'
+ptxas info    : Function properties for _Z22kernel_count_seq_kmersI9HashTableEvPT_iPKcjj
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, used 0 barriers
+ptxas info    : Compile time = 5.886 ms
+ptxas info    : Compiling entry function '_Z22kernel_count_seq_kmersI8AosTableEvPT_iPKcjj' for 'sm_120'
+ptxas info    : Function properties for _Z22kernel_count_seq_kmersI8AosTableEvPT_iPKcjj
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, used 0 barriers
+ptxas info    : Compile time = 5.521 ms
+patched/cuda-fast.cu(175): warning #550-D: variable "read" was set but never used
+      ssize_t read;
+              ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+4bf713bd9ca2fcf19be5f8ad340dc92a  /net/gcs/114/314551144/kmer-bench/data/full.fa
+ba0af1ae4748d677a2f480235a79a971  /net/gcs/114/314551144/kmer-bench/data/sub1024000.fa
+14d8b15f02e72db5fd41d25fd336a333  /net/gcs/114/314551144/kmer-bench/data/sub102400.fa
+4727cfdbef2d8a279ca2641244bec0b8  /net/gcs/114/314551144/kmer-bench/data/sub10240.fa
+ref 10240: same histogram as dev machine
+ref 102400: same histogram as dev machine
+ref 1024000: same histogram as dev machine
+ref full: same histogram as dev machine
